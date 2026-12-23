@@ -10,8 +10,12 @@ export const Icon = ({ name, css, classes, ...rest}) => html`
 export const Input = ({ classes, ...rest }) => html`<input type="text" ...${rest}
   class="input outline outline-transparent text-slate-700 px-2 rounded-sm h-6 disabled:bg-stone-400 ${classes}" />`;
 
+// Select arrow. The browser's own arrow sticks to the right edge and can't be moved
+const ARROW = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23334155' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E")`;
+
 export const Select = ({ classes, options, value, ...rest }) => html`<select ...${rest}
-class="select outline outline-transparent text-slate-700 px-1 rounded-sm h-6 disabled:bg-stone-400 ${classes}">
+class="select appearance-none bg-white outline outline-transparent text-slate-700 pl-2 pr-7 rounded-sm h-6 disabled:bg-stone-400 ${classes}"
+style=${`background-image:${ARROW}; background-repeat:no-repeat; background-position:right 8px center; background-size:12px`}>
   ${options.map(x => Array.isArray(x) ? h('option', { value: x[0], selected: x[0] == value }, x[1]) : x)}
 <//>`;
 

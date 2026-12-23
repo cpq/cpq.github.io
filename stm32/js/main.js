@@ -7,6 +7,7 @@ import { Toolbar } from "./toolbar.js";
 import { Sidebar } from "./sidebar.js";
 import { Ace} from "./ace.js";
 import { mountCmsis } from "./cmsis.js";
+import { SnapPanel } from "./panel.js";
 
 function appendLog(sigState, line) {
   const logs = [...(sigState.value.logs ?? []), line].slice(-200);
@@ -30,7 +31,7 @@ function Editor({sigState}) {
   const text = sigState.value.files?.[file] ?? '';
 
   return html`
-<div class="flex-grow flex flex-col">
+<div class="flex-grow min-h-0 flex flex-col">
   <${Ace}
     code=${text}
     name=${file}
@@ -42,7 +43,7 @@ function Editor({sigState}) {
 
 function Console({sigState}) {
   const logs = sigState.value.logs ?? [];
-  return html` <div class="h-24 border-t overflow-auto p-2 font-mono text-xs whitespace-pre-wrap">
+  return html` <div class="flex-grow min-h-0 overflow-auto p-2 font-mono text-xs whitespace-pre-wrap">
     ${logs.length ? logs.join("\n") : "Console..."}
   <//>`;
 }
@@ -82,11 +83,21 @@ function App() {
     class="h-full flex flex-col bg-neutral-800 text-slate-200 text-sm"
   >
     <${Toolbar} sigState=${sigState} />
-    <div class="h-full flex">
-      <${Sidebar} sigState=${sigState} />
-      <div class="flex-grow flex flex-col">
+    <${SnapPanel}
+      sigState=${sigState}
+      name="sidebar"
+      side="left"
+      defaultSize=${17}
+      panel=${h(Sidebar, { sigState })}
+    >
+      <${SnapPanel}
+        sigState=${sigState}
+        name="console"
+        side="bottom"
+        defaultSize=${20}
+        panel=${h(Console, { sigState })}
+      >
         <${Editor} sigState=${sigState} />
-        <${Console} sigState=${sigState} />
       <//>
     <//>
   <//>`;
