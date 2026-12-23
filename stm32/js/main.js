@@ -18,17 +18,19 @@ function hasCmsisFiles(files) {
   return Object.keys(files ?? {}).some((name) => name.startsWith("cmsis_"));
 }
 
+// Return the state to keep in localStorage: without CMSIS and built binaries
 function persistentState(state) {
   const files = {};
   for (const [name, text] of Object.entries(state.files ?? {})) {
-    if (!name.startsWith("cmsis_")) files[name] = text;
+    if (!name.startsWith("cmsis_") && typeof text === "string") files[name] = text;
   }
   return { ...state, files, logs: (state.logs ?? []).slice(-50) };
 }
 
 function Editor({sigState}) {
   const file = sigState.value.file ?? '';
-  const text = sigState.value.files?.[file] ?? '';
+  const data = sigState.value.files?.[file] ?? '';
+  const text = typeof data === 'string' ? data : `Binary file, ${data.length} bytes`;
 
   return html`
 <div class="flex-grow min-h-0 flex flex-col">

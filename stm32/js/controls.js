@@ -19,6 +19,17 @@ style=${`background-image:${ARROW}; background-repeat:no-repeat; background-posi
   ${options.map(x => Array.isArray(x) ? h('option', { value: x[0], selected: x[0] == value }, x[1]) : x)}
 <//>`;
 
+// Show a text below the children when the mouse is over them
+export const Tooltip = ({ text, children }) => html`<span class="relative inline-flex group">
+  ${children}
+  <span
+    role="tooltip"
+    class="hidden group-hover:block absolute z-20 top-full left-1/2 -translate-x-1/2 mt-1 px-2 py-0.5
+      rounded-sm border border-neutral-600 bg-neutral-900 text-xs text-neutral-200
+      whitespace-nowrap pointer-events-none"
+  >${text}<//>
+<//>`;
+
 export function Button({title, onclick, disabled, ref, classes, icon, ...rest}) {
   const sigSpin = useSignal(false);
   const cb = function(ev) {

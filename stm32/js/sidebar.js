@@ -20,7 +20,7 @@ function File({ name, path, level, sigState }) {
     class="pr-4 cursor-pointer ${sigState.value.file === path
       ? "bg-neutral-700"
       : ""}"
-    style=${`padding-left:${12 + level * 14}px`}
+    style=${`padding-left:${8 + level * 14}px`}
     onclick=${onclick}
   >
     ${name}
@@ -38,7 +38,7 @@ function Folder({ name, node, path, level, sigState }) {
   return html`
     <div
       class="pr-4 cursor-pointer font-semibold text-neutral-300"
-      style=${`padding-left:${12 + level * 14}px`}
+      style=${`padding-left:${8 + level * 14}px`}
       onclick=${onclick}
     >
       <span class="font-mono">${isOpen ? "[-]" : "[+]"}<//> ${name}/

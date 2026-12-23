@@ -1,5 +1,5 @@
 import { h, html, render, useEffect, useRef, useSignal } from "./bundle.js";
-import { Select, Button, Input } from "./controls.js";
+import { Select, Button, Input, Tooltip } from "./controls.js";
 import { mountCmsis } from "./cmsis.js";
 import { Boards, generateProjectFiles, getMicroList } from "./micro.js";
 import { AutoComplete } from "./autocompl.js";
@@ -11,14 +11,32 @@ function appendLog(sigState, line) {
   sigState.value = { ...sigState.value, logs };
 }
 
-async function writeDirectoryFile(handle, name, text) {
-  const parts = name.split("/");
-  const file = parts.pop();
-  for (const part of parts) handle = await handle.getDirectoryHandle(part, { create: true });
-  const fileHandle = await handle.getFileHandle(file, { create: true });
-  const writable = await fileHandle.createWritable();
-  await writable.write(text);
-  await writable.close();
+// Make the browser download a blob as a file with the given name
+function download(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+let worker = null; // Build worker, started on the first build
+
+// Build firmware from the given files. Return built files, { path: contents }
+function buildFirmware(files, log) {
+  worker ??= new Worker(new URL("./clang.js", import.meta.url), { type: "module" });
+  return new Promise((resolve, reject) => {
+    worker.onmessage = ({ data }) => {
+      if (data.log) log(data.log);
+      if (data.error !== undefined) reject(new Error(data.error));
+      if (data.files) resolve(data.files);
+    };
+    worker.onerror = (ev) => {
+      worker = null; // Start a new one next time
+      reject(new Error(ev.message || "failed to start the build worker"));
+    };
+    worker.postMessage(files);
+  });
 }
 
 // Board and MCU selectors. Changing either one regenerates project files
@@ -41,12 +59,6 @@ function ProjectSettings({ sigState }) {
 
   const onboard = (ev) => {
     const board = ev.target.value;
-    if (board == "autodetect") {
-      // TODO: detect the connected board. For now, keep the current selection
-      ev.target.value = sigState.value.board ?? "";
-      appendLog(sigState, "Board autodetect is not implemented yet");
-      return;
-    }
     const micro =
       board == ""
         ? ""
@@ -64,7 +76,6 @@ function ProjectSettings({ sigState }) {
 
   const boards = [
     ["", "-- select --"],
-    ["autodetect", "autodetect"],
     ["custom", "custom board"],
     ...Boards.map((x) => [x.name, `${x.name}`]),
   ];
@@ -77,7 +88,7 @@ function ProjectSettings({ sigState }) {
   // ];
   // console.log(series.map(x => Array.isArray(x)));
 
-  return html` <div class="flex items-center gap-4 pl-4">
+  return html` <div class="flex items-center gap-2 pr-4">
     <div class="flex gap-2 items-center">
       <${Select}
         options=${boards}
@@ -100,76 +111,88 @@ function ProjectSettings({ sigState }) {
 }
 
 export function Toolbar({ sigState }) {
-  const onnew = () => {
-    sigState.value = {
-      ...sigState.value,
-      board: "",
-      micro: "",
-      file: "",
-      files: {},
-      logs: [],
-      cmsisMount: null,
-    };
+  const files = Object.keys(sigState.value.files || {});
+  const firmware = sigState.value.files?.["firmware.bin"]; // Set when built
+
+  const onfirmware = (ev) => {
+    ev.preventDefault();
+    download(new Blob([firmware]), "firmware.bin");
   };
 
-  const files = Object.keys(sigState.value.files || {});
-
-  const ondownload = (ev) => {
-    if (window.showDirectoryPicker) {
-      window.showDirectoryPicker({ mode: "readwrite" }).then((handle) =>
-        Promise.all(
-          files.map((name) => {
-            const text = sigState.value.files[name];
-            return writeDirectoryFile(handle, name, text);
-          }),
-        ),
-      );
-    } else {
-      var zip = new JSZip();
-      for (const name of files) {
-        zip.file(`stm32/${name}`, sigState.value.files[name]);
-      }
-      Promise.resolve()
-        .then(() => zip.generateAsync({ type: "uint8array" }))
-        .then((blob) => {
-          let a = document.createElement("a");
-          a.href = URL.createObjectURL(new Blob([blob]));
-          a.download = "stm32.zip";
-          a.click();
-        });
-    }
+  const onsave = () => {
+    const zip = new JSZip();
+    for (const name of files) zip.file(`project/${name}`, sigState.value.files[name]);
+    return zip.generateAsync({ type: "blob", compression: "DEFLATE" })
+      .then((blob) => download(blob, "project.zip"))
+      .catch((err) => appendLog(sigState, `Save error: ${err.message}`));
   };
 
   const onbuild = () => {
     const { micro, board } = sigState.value;
-    appendLog(sigState, `Preparing CMSIS for ${micro}`);
-    return mountCmsis(micro, board, {
-      log: (line) => appendLog(sigState, line),
-    }).then((files) => {
-      if (sigState.value.micro === micro && sigState.value.board === board) {
+    const log = (line) => appendLog(sigState, line);
+    const isSame = () => sigState.value.micro === micro && sigState.value.board === board;
+
+    log(`Preparing CMSIS for ${micro}`);
+    return mountCmsis(micro, board, { log }).then((cmsis) => {
+      if (!isSame()) return;
+      const files = { ...(sigState.value.files ?? {}), ...cmsis };
+      for (const name in files) if (name.startsWith("firmware.")) delete files[name];
+      sigState.value = { ...sigState.value, cmsisMount: { micro, board }, files };
+      return buildFirmware(files, log).then((built) => {
+        if (!isSame()) return;
         sigState.value = {
           ...sigState.value,
-          cmsisMount: { micro, board },
-          files: { ...(sigState.value.files ?? {}), ...files },
+          files: { ...(sigState.value.files ?? {}), ...built },
         };
-        appendLog(sigState, "CMSIS ready");
-      }
+        for (const name in built) log(`${name}: ${built[name].length} bytes`);
+        log("Build done");
+      });
     }).catch((err) => {
-      appendLog(sigState, `CMSIS error: ${err.message}`);
+      if (!isSame()) return;
+      log(`Build failed: ${err.message}`);
+      sigState.value = {
+        ...sigState.value,
+        console: { ...(sigState.value.console ?? {}), open: true },
+      };
     });
   };
 
-  return html` <div class="flex items-center px-4 py-2 border-b gap-4">
+  return html` <div class="flex items-center pl-2 pr-4 py-2 border-b gap-4">
     <div class="flex items-center gap-2 flex-grow">
-      <${Button} title="new" onclick=${onnew} />
-      <${Button} title="build" disabled=${!sigState.value.micro} onclick=${onbuild} />
-      <${Button} title="flash" disabled="{!sigState.value.micro}" />
-      <${Button}
-        title="save"
-        disabled=${files.length == 0}
-        onclick=${ondownload}
-      />
       <${ProjectSettings} sigState=${sigState} />
+      <${Tooltip} text="Build firmware">
+        <${Button}
+          icon="hammer"
+          classes="h-6"
+          aria-label="Build firmware"
+          disabled=${!sigState.value.micro}
+          onclick=${onbuild}
+        />
+      <//>
+      <${Tooltip} text="Flash firmware (not available yet)">
+        <${Button}
+          icon="lightning"
+          classes="h-6"
+          aria-label="Flash firmware"
+          disabled=${true}
+        />
+      <//>
+      <${Tooltip} text="Save project.zip">
+        <${Button}
+          icon="save"
+          classes="h-6"
+          aria-label="Save project.zip"
+          disabled=${files.length == 0}
+          onclick=${onsave}
+        />
+      <//>
+      ${firmware
+        ? html`<${Tooltip} text="Download firmware.bin, ${firmware.length} bytes">
+            <a href="#" class="ml-2 text-teal-400 hover:underline" onclick=${onfirmware}>
+              firmware.bin
+            <//>
+          <//>`
+        : null}
     <//>
     <div class="flex items-center gap-2">
       <span class="font-bold text-neutral-400">STM32 baremetal IDE<//>
