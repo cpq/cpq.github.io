@@ -4,6 +4,7 @@ MEMORY {
   sram(rwx) : ORIGIN = 0x20000000, LENGTH = ${MCU_RAM_SIZE}k
 }
 _estack     = ORIGIN(sram) + LENGTH(sram);
+_sstack     = _estack - 16384;  /* Stack limit, MSPLIM. Used by Cortex-M33 */
 
 SECTIONS {
   .vectors  : { KEEP(*(.isr_vector)) }  > flash

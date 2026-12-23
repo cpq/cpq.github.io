@@ -2,17 +2,16 @@
 // All rights reserved.
 
 "use strict";
-import { h, html, render, useEffect, useSignalEffect, useSignal } from "./bundle.js";
-import { Toolbar } from "./toolbar.js";
+import { h, html, render, useEffect, useLayoutEffect, useMemo, useRef, useSignalEffect, useSignal } from "./bundle.js";
+import { Toolbar, download } from "./toolbar.js";
+import { Button, Tooltip } from "./controls.js";
+import { hexDump } from "./hex.js";
 import { Sidebar } from "./sidebar.js";
 import { Ace} from "./ace.js";
 import { mountCmsis } from "./cmsis.js";
 import { SnapPanel } from "./panel.js";
-
-function appendLog(sigState, line) {
-  const logs = [...(sigState.value.logs ?? []), line].slice(-200);
-  sigState.value = { ...sigState.value, logs };
-}
+import { ConnectButton } from "./serial.js";
+import { addEntries, appendLog } from "./log.js";
 
 function hasCmsisFiles(files) {
   return Object.keys(files ?? {}).some((name) => name.startsWith("cmsis_"));
@@ -30,10 +29,21 @@ function persistentState(state) {
 function Editor({sigState}) {
   const file = sigState.value.file ?? '';
   const data = sigState.value.files?.[file] ?? '';
-  const text = typeof data === 'string' ? data : `Binary file, ${data.length} bytes`;
+  const isBinary = typeof data !== 'string';
+  const text = useMemo(() => isBinary ? hexDump(data) : data, [data]);
 
   return html`
-<div class="flex-grow min-h-0 flex flex-col">
+<div class="relative flex-grow min-h-0 flex flex-col ${isBinary ? 'pt-10' : ''}">
+  ${isBinary && html`<div class="absolute top-2 left-2 z-10">
+    <${Tooltip} text="Download ${file}, ${data.length} bytes" align="left">
+      <${Button}
+        icon="download"
+        classes="h-6"
+        aria-label="Download ${file}"
+        onclick=${() => download(new Blob([data]), file)}
+      />
+    <//>
+  <//>`}
   <${Ace}
     code=${text}
     name=${file}
@@ -45,13 +55,59 @@ function Editor({sigState}) {
 
 function Console({sigState}) {
   const logs = sigState.value.logs ?? [];
-  return html` <div class="flex-grow min-h-0 overflow-auto p-2 font-mono text-xs whitespace-pre-wrap">
-    ${logs.length ? logs.join("\n") : "Console..."}
+  const isOpen = sigState.value.console?.open ?? true;
+  const box = useRef();
+  const isAtEnd = useRef(true); // Follow new lines, unless scrolled back
+
+  const onscroll = ({ target }) => {
+    isAtEnd.current = target.scrollHeight - target.scrollTop - target.clientHeight < 2;
+  };
+  const onclear = () => {
+    isAtEnd.current = true;
+    sigState.value = { ...sigState.value, logs: [] };
+  };
+  // Must run right after new lines are added. Otherwise, onscroll() can see them
+  // before we scroll, and take that for the user scrolling back
+  useLayoutEffect(() => {
+    if (isAtEnd.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [sigState.value.logs, isOpen]);
+
+  return html` <div class="relative flex-grow min-h-0 flex flex-col">
+    <div
+      ref=${box}
+      onscroll=${onscroll}
+      class="flex-grow min-h-0 overflow-auto p-2 font-mono text-xs whitespace-pre-wrap"
+    >
+      ${logs.length
+        ? logs.map(({ id, text, isSerial }) =>
+            html`<div key=${id} class="min-h-[1rem] ${isSerial ? "text-fuchsia-400" : ""}">${text}<//>`)
+        : "Console..."}
+    <//>
+    <div class="absolute top-2 right-5 z-10 flex gap-2">
+      <${Tooltip} text="Clear logs" align="right">
+        <${Button}
+          icon="trash"
+          classes="h-6"
+          aria-label="Clear logs"
+          disabled=${!logs.length}
+          onclick=${onclear}
+        />
+      <//>
+      <${ConnectButton} sigState=${sigState} />
+    <//>
   <//>`;
 }
 
+// Load the state saved by persistentState()
+function loadState() {
+  const state = JSON.parse(localStorage.getItem("stm32_state") || "{}");
+  // Older versions stored logs as strings
+  if (typeof state.logs?.[0] === "string") state.logs = addEntries([], state.logs);
+  return state;
+}
+
 function App() {
-  const sigState = useSignal(JSON.parse(localStorage.getItem("stm32_state") || "{}"));
+  const sigState = useSignal(useMemo(loadState, []));
 
   useEffect(() => {
     const mount = sigState.value.cmsisMount;

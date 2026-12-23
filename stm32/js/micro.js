@@ -1,6 +1,7 @@
 export const Boards = [
   { name: "Nucleo-F756ZG", micro: "stm32f756zg" },
   { name: "Nucleo-H723ZG", micro: "stm32h723zg", leds: "B0,E1,B14" },
+  { name: "Nucleo-H563ZI", micro: "stm32h563zi", leds: "B0,F4,G4" },
 ];
 
 export const Micros = {
@@ -15,6 +16,7 @@ export const Micros = {
     xcpu_flags: "-mcpu=cortex-m7 -mthumb -mfloat-abi=hard -mfpu=fpv5-sp-d16",
     cpu_flags: "-mcpu=cortex-m7 -mfloat-abi=hard -mfpu=fpv5-sp-d16 --target=thumbv7em-none-eabihf",
     uart: "USART3",
+    uart_pins: "D8,D9", // TX, RX
     leds: "B0,B7,B14",
     families: {
       22: [
@@ -57,8 +59,9 @@ export const Micros = {
   h7: {
     arch: ["m4f", "m7f"],
     cmsis_repo_version: "v1.10.6",
-    cpu_flags: "-mcpu=cortex-m7 -mthumb -mfloat-abi=hard -mfpu=fpv5-d16",
+    cpu_flags: "-mcpu=cortex-m7 -mthumb -mfloat-abi=hard -mfpu=fpv5-d16 --target=thumbv7em-none-eabihf",
     uart: "USART3",
+    uart_pins: "D8,D9", // TX, RX
     leds: "B0",
     families: {
       23: [
@@ -67,7 +70,20 @@ export const Micros = {
       ],
     }
   },
-  h5: { arch: ["m33f"] },
+  h5: {
+    arch: ["m33f"],
+    cmsis_repo_version: "v1.6.0",
+    cpu_flags: "-mcpu=cortex-m33 -mthumb -mfloat-abi=hard -mfpu=fpv5-sp-d16 --target=thumbv8m.main-none-eabihf",
+    uart: "USART3",
+    uart_pins: "D8,D9", // TX, RX
+    leds: "B0",
+    families: {
+      63: [
+        { models: "rg,vg,zg,ag,ig", ram: 640, flash: 1024 },
+        { models: "ri,mi,vi,zi,ai,ii,li", ram: 640, flash: 2048 },
+      ],
+    },
+  },
   u0: { arch: ["m0"] },
   c0: { arch: ["m0+"] },
   g0: { arch: ["m0+"] },
@@ -117,11 +133,18 @@ export const Micros = {
   n6: { arch: ["m55f"] },
 };
 
+// Convert pin name to the C macro: "B14" -> "PIN('B', 14)"
+const pin = (name) => `PIN('${name[0]}', ${name.slice(1)})`;
+
 function makeDefinitions(m) {
   const lines = [];
   if (m.uart) lines.push(`#define DEBUG_UART ${m.uart}`);
+  if (m.uart_pins) {
+    const [tx, rx] = m.uart_pins.split(',');
+    lines.push(`#define UART_TX_PIN ${pin(tx)}`, `#define UART_RX_PIN ${pin(rx)}`);
+  }
   if (m.leds) lines.push(...m.leds.split(',')
-    .map((led, i) => `#define LED${i+1} PIN('${led[0]}', ${led[1]}${led[2] ||''})`));
+    .map((led, i) => `#define LED${i+1}_PIN ${pin(led)}`));
   // console.log(m, lines);
   return lines.join('\n');
 };
@@ -159,6 +182,7 @@ export function getMicro(name, board) {
     flash: m.flash,
     leds: b.leds ?? s.leds,
     uart: b.uart ?? s.uart,
+    uart_pins: b.uart_pins ?? s.uart_pins,
   };
 }
 

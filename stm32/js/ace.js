@@ -50,7 +50,7 @@ export function Ace({code, name, readonly = true, onchange, highlightLine, isHid
     if (name.endsWith('.json')) lang = 'json';
     if (name.endsWith('Makefile')) lang = 'makefile';
     if (name.endsWith('.md')) lang = 'markdown';
-    if (lang) ref.ace.session.setMode(`ace/mode/${lang}`);
+    ref.ace.session.setMode(`ace/mode/${lang || 'text'}`);
   }, [name]);
 
   useEffect(() => {

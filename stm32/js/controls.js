@@ -19,12 +19,20 @@ style=${`background-image:${ARROW}; background-repeat:no-repeat; background-posi
   ${options.map(x => Array.isArray(x) ? h('option', { value: x[0], selected: x[0] == value }, x[1]) : x)}
 <//>`;
 
-// Show a text below the children when the mouse is over them
-export const Tooltip = ({ text, children }) => html`<span class="relative inline-flex group">
+const TOOLTIP_ALIGN = {
+  center: "left-1/2 -translate-x-1/2",
+  left: "left-0",
+  right: "right-0",
+};
+
+// Show a text below the children when the mouse is over them. align: "center",
+// or "left" / "right" for children at the edge, where a centered text gets cut off
+export const Tooltip = ({ text, align = "center", children }) => html`<span class="relative inline-flex group">
   ${children}
   <span
     role="tooltip"
-    class="hidden group-hover:block absolute z-20 top-full left-1/2 -translate-x-1/2 mt-1 px-2 py-0.5
+    class="hidden group-hover:block absolute z-20 top-full mt-1 px-2 py-0.5
+      ${TOOLTIP_ALIGN[align]}
       rounded-sm border border-neutral-600 bg-neutral-900 text-xs text-neutral-200
       whitespace-nowrap pointer-events-none"
   >${text}<//>
@@ -53,7 +61,7 @@ export function Button({title, onclick, disabled, ref, classes, icon, ...rest}) 
       <span class="h-3 w-3 rounded-full border-2 border-white/40 border-t-white animate-spin"><//>
     <//>
   ` : null}
-  <span class="inline-flex items-center gap-2 ${sigSpin.value ? 'opacity-35' : ''}">
+  <span class="inline-flex items-center gap-2 ${sigSpin.value ? 'opacity-0' : ''}">
     <span class=${title ? '' : 'hidden'}>${title}<//>
     <${Icon} name=${icon} classes="${icon ? '' : 'hidden'}" />
   <//>

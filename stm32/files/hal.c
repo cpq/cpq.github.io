@@ -24,8 +24,11 @@ uint32_t SystemCoreClock;
 void SystemInit(void) {  // Called automatically by startup code
 }
 
-void __libc_init_array(void) {  // Called by startup code before main(). No
-}                                // libc, so no static constructors to run.
+void ExitRun0Mode(void) {  // Called by H7 startup code before SystemInit().
+}                          // hal_clock_init() sets up the power supply
+
+void __libc_init_array(void) {  // Called by startup code before main()
+}                                // There are no static constructors to run
 
 struct stat;
 __attribute__((weak)) int _fstat(int fd, struct stat *st) {

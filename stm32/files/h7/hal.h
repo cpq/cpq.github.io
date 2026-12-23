@@ -98,18 +98,15 @@ static inline void hal_gpio_output(uint16_t pin) {
 // default to pclk1 (APB1). Even if using other kernel clocks, the APBx clocks
 // must be enabled for CPU access, as the kernel clock drives the BRR, not the
 // APB bus interface
-static inline void hal_uart_init(USART_TypeDef *uart, unsigned long baud) {
-  uint8_t af = 7;           // Alternate function
-  uint16_t rx = 0, tx = 0;  // pins
-  uint32_t freq = 0;        // Bus frequency. UART1 is on APB2, rest on APB1
+// Initialise UART. TX and RX pins must have this UART on alternate function 7
+static inline void hal_uart_init(USART_TypeDef *uart, uint16_t tx, uint16_t rx,
+                                 unsigned long baud) {
+  uint8_t af = 7;     // Alternate function
+  uint32_t freq = 0;  // Bus frequency. UART1 is on APB2, rest on APB1
 
   if (uart == USART1) freq = APB2_FREQUENCY, RCC->APB2ENR |= BIT(4);
   if (uart == USART2) freq = APB1_FREQUENCY, RCC->APB1LENR |= BIT(17);
   if (uart == USART3) freq = APB1_FREQUENCY, RCC->APB1LENR |= BIT(18);
-
-  if (uart == USART1) tx = PIN('A', 9), rx = PIN('A', 10);
-  if (uart == USART2) tx = PIN('A', 2), rx = PIN('A', 3);
-  if (uart == USART3) tx = PIN('D', 8), rx = PIN('D', 9);
 
 #if 0  // CONSTANT BAUD RATE FOR REMOTE DEBUGGING WHILE SETTING THE PLL
   CLRSET(RCC->D2CCIP2R, 7 << 3, 3 << 3);  // use HSI for UART1
@@ -186,7 +183,15 @@ static inline unsigned int hal_pllrge(unsigned int f) {
   return val - 1;
 }
 
+static inline void hal_system_init(void) {
+  SCB->CPACR |= ((3UL << 10 * 2) | (3UL << 11 * 2));  // Enable FPU
+  __DSB();
+  __ISB();
+}
+
 static inline void hal_clock_init(void) {
+  hal_system_init();  // Enable FPU
+
   PWR->CR3 |= BIT(1);                          // select LDO (reset value)
   while ((PWR->CSR1 & BIT(13)) == 0) hal_spin(1);  // ACTVOSRDY
   PWR->D3CR &= ~(BIT(15) | BIT(14));           // Select VOS0
@@ -210,10 +215,7 @@ static inline void hal_clock_init(void) {
   FLASH->ACR = HAL_FLASH_LATENCY;                          // default is larger
   RCC->APB4ENR |= RCC_APB4ENR_SYSCFGEN;      // Enable SYSCFG
   while ((RCC->CR & BIT(13)) == 0) hal_spin(1);  // Make sure HSI48 is ready
-}
 
-static inline void hal_system_init(void) {
-  SCB->CPACR |= ((3UL << 10 * 2) | (3UL << 11 * 2));  // Enable FPU
-  __DSB();
-  __ISB();
+  SystemCoreClock = SYS_FREQUENCY;
+  SysTick_Config(SystemCoreClock / 1000);  // Sys tick every 1ms
 }

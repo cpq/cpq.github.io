@@ -8,8 +8,14 @@ CFLAGS  = -W -Wall -Wextra -Wundef -Wshadow -Wdouble-promotion
 CFLAGS += -Wformat-truncation -fno-common -Wconversion -Wno-sign-conversion
 CFLAGS += -g3 -Os -ffunction-sections -fdata-sections
 CFLAGS += -I. -Icmsis_core/CMSIS/Core/Include -Icmsis_${MCU_SERIES}/Include
-CFLAGS += ${MCU_CFLAGS} $(CFLAGS_EXTRA)
-LDFLAGS ?= -Tlink.ld -fuse-ld=lld -nostdlib -Wl,--gc-sections
+CFLAGS += ${MCU_CFLAGS} $(LIBC_CFLAGS) $(CFLAGS_EXTRA)
+LDFLAGS ?= -Tlink.ld -fuse-ld=lld -nostdlib -Wl,--gc-sections $(LIBC_LDFLAGS)
+
+# Clang has no C library for ARM, take it from ARM GCC. The online IDE does not
+# need ARM GCC, it sets LIBC_* variables to use its own library
+ARMGCC ?= arm-none-eabi-gcc $(filter-out --target=%,${MCU_CFLAGS})
+LIBC_CFLAGS ?= -isystem $(shell $(ARMGCC) -print-sysroot)/include
+LIBC_LDFLAGS ?= $(shell $(ARMGCC) -print-file-name=libc.a) $(shell $(ARMGCC) -print-libgcc-file-name)
 
 SOURCES = main.c hal.c
 SOURCES += cmsis_${MCU_SERIES}/Source/Templates/gcc/startup_stm32${MCU_SERIES}${MCU_FAMILY}xx.s

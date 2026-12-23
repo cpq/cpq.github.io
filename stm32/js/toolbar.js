@@ -1,18 +1,16 @@
 import { h, html, render, useEffect, useRef, useSignal } from "./bundle.js";
 import { Select, Button, Input, Tooltip } from "./controls.js";
+import { flashFirmware } from "./flash.js";
 import { mountCmsis } from "./cmsis.js";
 import { Boards, generateProjectFiles, getMicroList } from "./micro.js";
 import { AutoComplete } from "./autocompl.js";
+import { appendLog } from "./log.js";
+import { allowProbePort, connectProbePort } from "./serial.js";
 
 const MCU_LIST = getMicroList();
 
-function appendLog(sigState, line) {
-  const logs = [...(sigState.value.logs ?? []), line].slice(-200);
-  sigState.value = { ...sigState.value, logs };
-}
-
 // Make the browser download a blob as a file with the given name
-function download(blob, name) {
+export function download(blob, name) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = name;
@@ -114,11 +112,6 @@ export function Toolbar({ sigState }) {
   const files = Object.keys(sigState.value.files || {});
   const firmware = sigState.value.files?.["firmware.bin"]; // Set when built
 
-  const onfirmware = (ev) => {
-    ev.preventDefault();
-    download(new Blob([firmware]), "firmware.bin");
-  };
-
   const onsave = () => {
     const zip = new JSZip();
     for (const name of files) zip.file(`project/${name}`, sigState.value.files[name]);
@@ -126,6 +119,22 @@ export function Toolbar({ sigState }) {
       .then((blob) => download(blob, "project.zip"))
       .catch((err) => appendLog(sigState, `Save error: ${err.message}`));
   };
+
+  // Print an error and make sure the console is visible
+  const showError = (text) => {
+    appendLog(sigState, text);
+    sigState.value = {
+      ...sigState.value,
+      console: { ...(sigState.value.console ?? {}), open: true },
+    };
+  };
+
+  // Serial console gets connected before the firmware starts, to show all its output
+  const onflash = () =>
+    flashFirmware(firmware, sigState.value.micro, (line) => appendLog(sigState, line), {
+      onselect: (dev) => allowProbePort(sigState, dev),
+      onstart: (dev) => connectProbePort(sigState, dev),
+    }).catch((err) => showError(`Flash failed: ${err.message}`));
 
   const onbuild = () => {
     const { micro, board } = sigState.value;
@@ -148,12 +157,7 @@ export function Toolbar({ sigState }) {
         log("Build done");
       });
     }).catch((err) => {
-      if (!isSame()) return;
-      log(`Build failed: ${err.message}`);
-      sigState.value = {
-        ...sigState.value,
-        console: { ...(sigState.value.console ?? {}), open: true },
-      };
+      if (isSame()) showError(`Build failed: ${err.message}`);
     });
   };
 
@@ -169,12 +173,13 @@ export function Toolbar({ sigState }) {
           onclick=${onbuild}
         />
       <//>
-      <${Tooltip} text="Flash firmware (not available yet)">
+      <${Tooltip} text=${firmware ? "Flash firmware" : "Flash firmware (build it first)"}>
         <${Button}
           icon="lightning"
           classes="h-6"
           aria-label="Flash firmware"
-          disabled=${true}
+          disabled=${!firmware}
+          onclick=${onflash}
         />
       <//>
       <${Tooltip} text="Save project.zip">
@@ -186,13 +191,6 @@ export function Toolbar({ sigState }) {
           onclick=${onsave}
         />
       <//>
-      ${firmware
-        ? html`<${Tooltip} text="Download firmware.bin, ${firmware.length} bytes">
-            <a href="#" class="ml-2 text-teal-400 hover:underline" onclick=${onfirmware}>
-              firmware.bin
-            <//>
-          <//>`
-        : null}
     <//>
     <div class="flex items-center gap-2">
       <span class="font-bold text-neutral-400">STM32 baremetal IDE<//>

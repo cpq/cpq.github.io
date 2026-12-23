@@ -1,0 +1,239 @@
+// Writes firmware to the STM32 flash memory via a USB debug probe
+
+import { openJlink } from "./jlink.js";
+import { getMicro } from "./micro.js";
+import { openStlink } from "./stlink.js";
+
+const FLASH_START = 0x8000000;
+const CPUID = 0xe000ed00, AIRCR = 0xe000ed0c;
+const DHCSR = 0xe000edf0, DEMCR = 0xe000edfc;
+
+const bit = (n) => 2 ** n;
+const hex = (n) => `0x${n.toString(16)}`;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Supported debug probes. ST uses its USB vendor ID for other devices too,
+// that is why ST-LINK is recognised by its product IDs
+const STLINK_IDS = [
+  0x3748, 0x374b, 0x3752, 0x374d, 0x374e, 0x374f, 0x3753, 0x3754, 0x3755, 0x3757,
+];
+const PROBES = [
+  {
+    name: "ST-LINK",
+    filters: STLINK_IDS.map((productId) => ({ vendorId: 0x0483, productId })),
+    open: openStlink,
+  },
+  { name: "J-Link", filters: [{ vendorId: 0x1366 }], open: openJlink },
+];
+
+// MCU names by the device ID, to refuse flashing a wrong chip
+const DEVICES = {
+  0x449: { name: "STM32F74x/F75x", match: /^f7(45|46|50|56)$/ },
+  0x451: { name: "STM32F76x/F77x", match: /^f7(65|67|69|77|79)$/ },
+  0x452: { name: "STM32F72x/F73x", match: /^f7(22|23|30|32|33)$/ },
+  0x483: { name: "STM32H72x/H73x", match: /^h723$/ },
+  0x484: { name: "STM32H56x/H57x", match: /^h563$/ },
+};
+
+// Split flash of a given size into 4 x unit, 1 x 4 units, the rest is 8 units.
+// first: number of the first sector
+function f7Bank(offset, size, unit, first) {
+  const sectors = [];
+  for (let pos = 0, n = 0; pos < size; n++) {
+    const length = (n < 4 ? 1 : n === 4 ? 4 : 8) * unit;
+    sectors.push({ offset: offset + pos, select: (first + n) * bit(3) });
+    pos += length;
+  }
+  return sectors;
+}
+
+// Flash controllers, by the MCU series:
+//   ap: access port number of the CPU core
+//   id: address of the device ID register
+//   key, status, control, clear: addresses of the flash registers
+//   busy, errors: masks for the status register
+//   clearErrors: value for the clear register
+//   lock, program, erase, start: values for the control register
+//   block: how many bytes to program at once
+//   sectors: function, returns a list of { offset, select }. select is
+//     a control register value that selects the sector
+const CONTROLLERS = {
+  f7: {  // RM0385, 3.7
+    ap: 0,
+    id: 0xe0042000,
+    key: 0x40023c04, status: 0x40023c0c, control: 0x40023c10, clear: 0x40023c0c,
+    busy: bit(16), errors: 0xf2, clearErrors: 0xf3,
+    lock: bit(31), program: bit(9) + bit(0), erase: bit(9) + bit(1), start: bit(16),
+    block: 4,
+    sectors: async (mcu, m, size) => {
+      if (/^[23]/.test(m.family)) return f7Bank(0, size, 16 * 1024, 0);
+      const hasTwoBanks = /^[67]/.test(m.family) && !((await mcu.read32(0x40023c14)) & bit(29));
+      if (!hasTwoBanks) return f7Bank(0, size, 32 * 1024, 0);
+      return [  // Sectors of the second bank are numbered from 16
+        ...f7Bank(0, size / 2, 16 * 1024, 0),
+        ...f7Bank(size / 2, size / 2, 16 * 1024, 16),
+      ];
+    },
+  },
+  h7: {  // RM0468, 4.9
+    ap: 0,
+    id: 0x5c001000,
+    key: 0x52002004, status: 0x52002010, control: 0x5200200c, clear: 0x52002014,
+    busy: bit(2) + bit(0), errors: 0x3ff * bit(17), clearErrors: 0x7ff * bit(16),
+    lock: bit(0), program: bit(5) + bit(1), erase: bit(5) + bit(2), start: bit(7),
+    block: 32,
+    sectors: async (mcu, m, size) => {
+      const count = size / 0x20000;
+      return Array.from({ length: count }, (_, i) => ({ offset: i * 0x20000, select: i * bit(8) }));
+    },
+  },
+  h5: {  // RM0481, 7.11
+    ap: 1,
+    id: 0x44024000,
+    key: 0x40022004, status: 0x40022020, control: 0x40022028, clear: 0x40022030,
+    busy: bit(3) + bit(1) + bit(0), errors: 0x7f * bit(17), clearErrors: 0xff * bit(16),
+    lock: bit(0), program: bit(1), erase: bit(2), start: bit(5),
+    block: 16,
+    sectors: async (mcu, m, size) => {
+      const count = size / 0x2000, half = count / 2;
+      const isSwapped = (await mcu.read32(0x4002201c)) >= bit(31);
+      return Array.from({ length: count }, (_, i) => ({
+        offset: i * 0x2000,
+        select: (i % half) * bit(6) + ((i >= half) !== isSwapped ? bit(31) : 0),
+      }));
+    },
+  },
+};
+
+const isMatching = (dev) => (filter) =>
+  dev.vendorId === filter.vendorId && dev.productId === (filter.productId ?? dev.productId);
+
+// Return a debug probe for the given USB IDs { vendorId, productId }, if it is known
+export const findProbe = (dev) => PROBES.find((probe) => probe.filters.some(isMatching(dev)));
+
+// Return a connected USB probe. If the user has already allowed exactly one,
+// take it. Otherwise, let the user choose
+async function selectDevice() {
+  if (!navigator.usb) throw new Error("this browser has no WebUSB support, use Chrome or Edge");
+  const devices = (await navigator.usb.getDevices()).filter(findProbe);
+  if (devices.length === 1) return devices[0];
+  const filters = PROBES.flatMap((probe) => probe.filters);
+  return navigator.usb.requestDevice({ filters }).catch((err) => {
+    throw err.name === "NotFoundError" ? new Error("no debug probe selected") : err;
+  });
+}
+
+// Reset the MCU and stop it before it runs the first instruction. This way,
+// the old firmware does not interfere
+async function resetAndHalt(mcu) {
+  await mcu.write32(DHCSR, 0xa05f0003);  // Enable debug, halt
+  await mcu.write32(DEMCR, 1);           // Halt after reset
+  await mcu.write32(AIRCR, 0x5fa0004).catch(() => {});  // Can fail due to reset
+  for (let i = 0; i < 50; i++) {
+    await sleep(20);
+    const status = await mcu.read32(DHCSR).catch(() => 0);
+    if (status & bit(17)) return;
+  }
+  throw new Error("cannot halt the MCU");
+}
+
+// Reset the MCU and let it run
+async function resetAndRun(mcu) {
+  await mcu.write32(DEMCR, 0);
+  await mcu.write32(AIRCR, 0x5fa0004).catch(() => {});
+  await sleep(50);
+  await mcu.write32(DHCSR, 0xa05f0000).catch(() => {});  // Disable debug
+}
+
+// Wait until the flash controller is ready, throw on error
+async function waitReady(mcu, c) {
+  const deadline = Date.now() + 10000;
+  for (;;) {
+    const status = await mcu.read32(c.status);
+    if ((status & c.busy) === 0) {
+      if (status & c.errors) throw new Error(`flash error, status ${hex(status)}`);
+      return;
+    }
+    if (Date.now() > deadline) throw new Error(`flash is busy, status ${hex(status)}`);
+  }
+}
+
+// Erase required sectors, write the firmware, read it back and compare
+async function program(mcu, c, m, bin, log) {
+  const sectors = await c.sectors(mcu, m, m.flash * 1024);
+  if ((await mcu.read32(c.control)) & c.lock) {
+    await mcu.write32(c.key, 0x45670123);
+    await mcu.write32(c.key, 0xcdef89ab);
+    if ((await mcu.read32(c.control)) & c.lock) throw new Error("cannot unlock flash");
+  }
+  await mcu.write32(c.clear, c.clearErrors);
+  await waitReady(mcu, c);
+
+  const used = sectors.filter((sector) => sector.offset < bin.length);
+  log(`Erasing ${used.length} sector(s)`);
+  for (const { select } of used) {
+    await mcu.write32(c.control, c.erase + select);
+    await mcu.write32(c.control, c.erase + select + c.start);
+    await waitReady(mcu, c);
+  }
+
+  await mcu.write32(c.control, c.program);
+  for (let i = 0; i < bin.length; i += c.block) {
+    if (i > 0 && i % 16384 === 0) log(`Written ${i / 1024} of ${Math.ceil(bin.length / 1024)} KB`);
+    const block = new Uint8Array(c.block).fill(0xff);
+    block.set(bin.subarray(i, i + c.block));
+    await mcu.write(FLASH_START + i, block);
+    // A single word gets written faster than we send the next one
+    if (c.block > 4 || i % 4096 === 0) await waitReady(mcu, c);
+  }
+  await waitReady(mcu, c);
+  await mcu.write32(c.control, c.lock);
+
+  log("Verifying");
+  for (let i = 0; i < bin.length; i += 1024) {
+    const expected = bin.subarray(i, i + 1024);
+    const data = await mcu.read(FLASH_START + i, Math.ceil(expected.length / 4) * 4);
+    const bad = expected.findIndex((byte, j) => byte !== data[j]);
+    if (bad >= 0) throw new Error(`verification failed @${hex(FLASH_START + i + bad)}`);
+  }
+}
+
+// Detect the connected debug probe and flash the firmware through it.
+// Must be called from a click handler, as the browser may ask to choose a device.
+// onselect(dev) is called when the probe is known, before using it. onstart(dev)
+// is called when the firmware is written, just before it starts
+export async function flashFirmware(bin, micro, log, { onselect, onstart } = {}) {
+  const m = getMicro(micro);
+  const c = CONTROLLERS[m?.series];
+  if (!c) throw new Error(`flashing ${micro} is not supported`);
+  if (bin.length > m.flash * 1024) throw new Error(`firmware does not fit in ${m.flash} KB`);
+
+  const dev = await selectDevice();
+  const probe = findProbe(dev);
+  log(`Using ${probe.name}: ${dev.productName}`);
+  await onselect?.(dev);
+  try {
+    const mcu = await probe.open(dev, c.ap);
+    mcu.read32 = async (addr) => {
+      const { buffer, byteOffset } = await mcu.read(addr, 4);
+      return new DataView(buffer, byteOffset).getUint32(0, true);
+    };
+    mcu.write32 = (addr, value) =>
+      mcu.write(addr, new Uint8Array([value, value >>> 8, value >>> 16, value >>> 24]));
+
+    await resetAndHalt(mcu);
+    const cpuid = await mcu.read32(CPUID);
+    const id = (await mcu.read32(c.id)) & 0xfff;
+    const device = DEVICES[id];
+    log(`CPU ID ${hex(cpuid)}, device ID ${hex(id)} ${device?.name ?? ""}`.trimEnd());
+    if (!device?.match.test(m.series + m.family)) {
+      throw new Error(`the connected MCU is not ${micro}`);
+    }
+    await program(mcu, c, m, bin, log);
+    await onstart?.(dev);
+    await resetAndRun(mcu);
+    log(`Flashed ${bin.length} bytes`);
+  } finally {
+    await dev.close().catch(() => {});
+  }
+}

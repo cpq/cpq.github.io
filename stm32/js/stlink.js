@@ -1,0 +1,72 @@
+// Copyright (c) 2013-2026 Cesanta Software Limited
+// SPDX-License-Identifier: GPL-2.0-only or commercial
+//
+// ST-LINK debug probe over WebUSB. Gives access to the memory of the MCU
+// https://github.com/openocd-org/openocd/blob/master/src/jtag/drivers/stlink_usb.c
+
+const DHCSR = 0xe000edf0, DEMCR = 0xe000edfc;
+
+// Split a number into bytes, little endian
+const u16arr = (v) => [v & 255, (v >>> 8) & 255];
+const u32arr = (v) => [...u16arr(v), ...u16arr(v >>> 16)];
+
+// Standalone ST-LINK/V2 receives data on a different endpoint than on-board ones
+const outEndpoint = (dev) => (dev.productId === 0x3748 ? 2 : 1);
+
+// Send a command, then either send data or receive a response of a given size
+async function request(dev, command, size, data) {
+  const packet = new Uint8Array(16);
+  packet.set(command);
+  const endpoint = outEndpoint(dev);
+  await dev.transferOut(endpoint, packet);
+  if (data) await dev.transferOut(endpoint, data);
+  return size > 0 ? (await dev.transferIn(1, size)).data : null;
+}
+
+// Throw if the last memory read or write has failed
+async function checkStatus(dev, what, addr) {
+  const status = (await request(dev, [0xf2, 0x3e], 12)).getUint16(0, true);
+  if (status !== 0x80) {
+    throw new Error(`${what} failed @0x${addr.toString(16)}, status 0x${status.toString(16)}`);
+  }
+}
+
+// Connect to the MCU while holding it in reset. That works even if the current
+// firmware sleeps or reuses debug pins. ap: access port number of the CPU core
+async function enterSwd(dev, ap) {
+  await request(dev, [0xf2, 0x3c, 0], 2);         // Drive NRST low
+  await request(dev, [0xf2, 0x30, 0xa3], 2);      // Enter SWD
+  await request(dev, [0xf2, 0x4b, ap, 1], 2);     // Init access port
+  if (ap === 0) {                                 // These work with port 0 only
+    await request(dev, [0xf2, 0x35, ...u32arr(DHCSR), ...u32arr(0xa05f0003)], 2);
+    await request(dev, [0xf2, 0x35, ...u32arr(DEMCR), ...u32arr(1)], 2);
+  }
+  await request(dev, [0xf2, 0x3c, 1], 2);         // Drive NRST high
+}
+
+// Connect to the MCU. Return an object that reads and writes its memory.
+// Address and size must be a multiple of 4, size is up to 1024 bytes
+export async function openStlink(dev, ap) {
+  await dev.open();
+  await dev.reset();
+  if (dev.configuration === null) await dev.selectConfiguration(1);
+  await dev.claimInterface(0);
+  await dev.selectAlternateInterface(0, 0);
+  await dev.clearHalt("in", 1);
+  await dev.clearHalt("out", outEndpoint(dev));
+  await enterSwd(dev, ap);
+
+  return {
+    async read(addr, size) {
+      const command = [0xf2, 0x07, ...u32arr(addr), ...u16arr(size), ap];
+      const { buffer, byteOffset, byteLength } = await request(dev, command, size);
+      await checkStatus(dev, "Read", addr);
+      return new Uint8Array(buffer, byteOffset, byteLength);
+    },
+    async write(addr, data) {
+      const command = [0xf2, 0x08, ...u32arr(addr), ...u16arr(data.length), ap];
+      await request(dev, command, 0, data);
+      await checkStatus(dev, "Write", addr);
+    },
+  };
+}

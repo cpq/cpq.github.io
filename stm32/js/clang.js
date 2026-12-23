@@ -32,6 +32,35 @@ globalThis.fetch = async (url, options) => {
   });
 };
 
+// Makefile variables: use this compiler and its C library, picolibc
+const MAKE_VARS = {
+  CLANG: "clang",
+  OBJCOPY: "llvm-objcopy",
+  LIBC_CFLAGS: "",
+  LIBC_LDFLAGS: "-lc -lclang_rt.builtins",
+};
+
+// Library for Cortex-M4 and M7 with FPU. Cortex-M33 with FPU and DSP runs the
+// same code. The compiler has no separate library for it
+const LIB_DIR = "/usr/arm-none-eabi/lib/thumb/v7e-m+fp/hard";
+const LIB_CPUS = ["-mcpu=cortex-m4", "-mcpu=cortex-m7", "-mcpu=cortex-m33"];
+
+// Projects define _write() and _sbrk(), as newlib from ARM GCC wants them. This
+// makes picolibc use them, so that printf() and malloc() work the same way
+const LIBC_GLUE = `
+#include <stddef.h>
+#include <stdio.h>
+int _write(int fd, char *ptr, int len);
+void *_sbrk(int incr);
+static int put_out(char c, FILE *f) { (void) f; return _write(1, &c, 1) == 1 ? 0 : EOF; }
+static int put_err(char c, FILE *f) { (void) f; return _write(2, &c, 1) == 1 ? 0 : EOF; }
+static FILE s_out = FDEV_SETUP_STREAM(put_out, NULL, NULL, _FDEV_SETUP_WRITE);
+static FILE s_err = FDEV_SETUP_STREAM(put_err, NULL, NULL, _FDEV_SETUP_WRITE);
+__attribute__((weak)) FILE *const stdout = &s_out;
+__attribute__((weak)) FILE *const stderr = &s_err;
+void *sbrk(ptrdiff_t incr) { return _sbrk((int) incr); }
+`;
+
 let compiler = null; // Promise for the compiler module, loaded on the first build
 
 function loadCompiler() {
@@ -98,6 +127,12 @@ async function clang(args, files) {
   const { runClang, commands } = await loadCompiler();
   let tree = makeTree(files);
   const objects = [];
+  if (!compileOnly && ldflags.includes("-lc")) {
+    if (!LIB_CPUS.some((x) => args.includes(x))) throw new Error("clang: no C library for this MCU");
+    ldflags.push(`-L${LIB_DIR}`);
+    sources.push("libc_glue.c");
+    tree["libc_glue.c"] = LIBC_GLUE;
+  }
   for (const source of sources) {
     const object = `${source.replaceAll("/", "_")}.o`;
     tree = await runTool(runClang, ["clang", ...cflags, "-c", source, "-o", object], tree);
@@ -157,6 +192,7 @@ globalThis.onmessage = async ({ data: files }) => {
     await make({
       makefile: files.Makefile,
       files,
+      vars: MAKE_VARS,
       run: (args) => run(args, files),
       log: (log) => postMessage({ log }),
     });

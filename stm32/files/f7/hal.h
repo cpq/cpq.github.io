@@ -9,8 +9,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
-// #include <stdio.h>
-// #include <string.h>
+#include <stdio.h>
+#include <string.h>
 
 #define BIT(x) (1UL << (x))
 #define CLRSET(reg, clear, set) ((reg) = ((reg) & ~(clear)) | (set))
@@ -90,18 +90,15 @@ static inline void hal_irq_exti_attach(uint16_t pin) {
   NVIC_EnableIRQ(irqvec);
 }
 
-static inline void hal_uart_init(USART_TypeDef *uart, unsigned long baud) {
-  uint8_t af = 7;           // Alternate function
-  uint16_t rx = 0, tx = 0;  // pins
-  uint32_t freq = 0;        // Bus frequency. UART1 is on APB2, rest on APB1
+// Initialise UART. TX and RX pins must have this UART on alternate function 7
+static inline void hal_uart_init(USART_TypeDef *uart, uint16_t tx, uint16_t rx,
+                                 unsigned long baud) {
+  uint8_t af = 7;     // Alternate function
+  uint32_t freq = 0;  // Bus frequency. UART1 is on APB2, rest on APB1
 
   if (uart == USART1) freq = APB2_FREQUENCY, RCC->APB2ENR |= BIT(4);
   if (uart == USART2) freq = APB1_FREQUENCY, RCC->APB1ENR |= BIT(17);
   if (uart == USART3) freq = APB1_FREQUENCY, RCC->APB1ENR |= BIT(18);
-
-  if (uart == USART1) tx = PIN('A', 9), rx = PIN('A', 10);
-  if (uart == USART2) tx = PIN('A', 2), rx = PIN('A', 3);
-  if (uart == USART3) tx = PIN('D', 8), rx = PIN('D', 9);
 
   hal_gpio_init(tx, HAL_GPIO_MODE_AF, HAL_GPIO_OTYPE_PUSH_PULL, HAL_GPIO_SPEED_HIGH, 0, af);
   hal_gpio_init(rx, HAL_GPIO_MODE_AF, HAL_GPIO_OTYPE_PUSH_PULL, HAL_GPIO_SPEED_HIGH, 0, af);
@@ -149,7 +146,15 @@ static inline uint32_t hal_rng_read(void) {
 //       RCC_AHB1ENR_ETHMACEN | RCC_AHB1ENR_ETHMACTXEN | RCC_AHB1ENR_ETHMACRXEN;
 // }
 
+static inline void hal_system_init(void) {
+  SCB->CPACR |= ((3UL << 10 * 2) | (3UL << 11 * 2));  // Enable FPU
+  __DSB();
+  __ISB();
+}
+
 static inline void hal_clock_init(void) {
+  hal_system_init();  // Enable FPU
+
   FLASH->ACR |= FLASH_LATENCY | BIT(8) | BIT(9);    // Flash latency, prefetch
   RCC->PLLCFGR &= ~((BIT(17) - 1));                 // Clear PLL multipliers
   RCC->PLLCFGR |= (((PLL_P - 2) / 2) & 3) << 16;    // Set PLL_P
@@ -160,10 +165,7 @@ static inline void hal_clock_init(void) {
   RCC->CFGR |= 2;                                   // Set clock source to PLL
   while ((RCC->CFGR & 12) == 0) (void) 0;           // Wait until done
   RCC->APB2ENR |= RCC_APB2ENR_SYSCFGEN;    // Enable SYSCFG
-}
 
-static inline void hal_system_init(void) {
-  SCB->CPACR |= ((3UL << 10 * 2) | (3UL << 11 * 2));  // Enable FPU
-  __DSB();
-  __ISB();
+  SystemCoreClock = SYS_FREQUENCY;
+  SysTick_Config(SystemCoreClock / 1000);  // Sys tick every 1ms
 }
