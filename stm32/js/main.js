@@ -12,13 +12,14 @@ import { SnapPanel } from "./panel.js";
 import { ConnectButton } from "./serial.js";
 import { addEntries, appendLog } from "./log.js";
 
-// Return the state to keep in localStorage: without CMSIS and built binaries
+// Return the state to keep in localStorage: without CMSIS, built binaries and the last
+// opened search result
 function persistentState(state) {
   const files = {};
   for (const [name, text] of Object.entries(state.files ?? {})) {
     if (!name.startsWith("cmsis_") && typeof text === "string") files[name] = text;
   }
-  return { ...state, files, logs: (state.logs ?? []).slice(-50) };
+  return { ...state, files, logs: (state.logs ?? []).slice(-50), moveTo: null };
 }
 
 // Shown in place of the editor when no file is open
@@ -43,6 +44,7 @@ function Editor({sigState}) {
   const file = sigState.value.file ?? '';
   const files = sigState.value.files ?? {};
   const data = files[file] ?? '';
+  const moveTo = sigState.value.moveTo; // Search result to show: { path, offset, ... }
   const isBinary = typeof data !== 'string';
   const text = useMemo(() => isBinary ? hexDump(data) : data, [data]);
   // CMSIS is not a part of the project, it is downloaded for every build
@@ -75,6 +77,7 @@ function Editor({sigState}) {
     readonly=${!isEditable}
     onchange=${onchange}
     showGutter=${false}
+    moveToOffset=${moveTo?.path === file ? moveTo : null}
   />
 <//>`;
 }

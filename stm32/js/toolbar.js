@@ -5,6 +5,7 @@ import { mountCmsis } from "./cmsis.js";
 import { Boards, generateProjectFiles, getMicroList } from "./micro.js";
 import { AutoComplete } from "./autocompl.js";
 import { appendLog } from "./log.js";
+import { Search } from "./search.js";
 import { allowProbePort, closeProbePort, connectProbePort } from "./serial.js";
 
 const MCU_LIST = getMicroList();
@@ -190,7 +191,7 @@ export function Toolbar({ sigState }) {
     }).catch((err) => showError(`Flash failed: ${err.message}`));
 
   return html` <div class="flex items-center pl-2 pr-4 py-2 border-b gap-4">
-    <div class="flex items-center gap-2 flex-grow">
+    <div class="flex items-center gap-2">
       <${ProjectSettings} sigState=${sigState} />
       <${Tooltip} text=${isUpToDate ? "Build firmware (up to date)" : "Build firmware"}>
         <${Button}
@@ -219,6 +220,9 @@ export function Toolbar({ sigState }) {
           onclick=${ondownload}
         />
       <//>
+    <//>
+    <div class="flex-grow pl-2">
+      <${Search} sigState=${sigState} />
     <//>
     <div class="flex items-center gap-2">
       <span class="font-bold text-neutral-400">STM32 baremetal IDE<//>
