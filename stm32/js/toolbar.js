@@ -89,7 +89,7 @@ function ProjectSettings({ sigState }) {
   };
 
   const boards = [
-    ["", "-- select --"],
+    ["", "Select board"],
     ["custom", "custom board"],
     ...Boards.map((x) => [x.name, `${x.name}`]),
   ];
@@ -114,7 +114,7 @@ function ProjectSettings({ sigState }) {
     <div class="flex gap-2 items-center">
       <${AutoComplete}
         options=${MCU_LIST}
-        classes="w-28 ${Object.keys(sigState.value.files ?? {}).length > 0 ? '' : 'border border-red-500 bg-red-100'}"
+        classes="w-28 ${!sigState.value.micro || Object.keys(sigState.value.files ?? {}).length > 0 ? '' : 'border border-red-500 bg-red-100'}"
         placeholder="stm32f756zg"
         value=${sigState.value.micro}
         oninput=${onmicro}

@@ -13,29 +13,38 @@ export const Input = ({ classes, ...rest }) => html`<input type="text" ...${rest
 // Select arrow. The browser's own arrow sticks to the right edge and can't be moved
 const ARROW = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23334155' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E")`;
 
+// An option with an empty value is a placeholder, shown in gray
+const optionColor = (value) => (value ? "text-slate-700" : "text-slate-400");
+
 export const Select = ({ classes, options, value, ...rest }) => html`<select ...${rest}
-class="select appearance-none bg-white outline outline-transparent text-slate-700 pl-2 pr-7 rounded-sm h-6 disabled:bg-stone-400 ${classes}"
+class="select appearance-none bg-white outline outline-transparent ${optionColor(value)} pl-2 pr-7 rounded-sm h-6 disabled:bg-stone-400 ${classes}"
 style=${`background-image:${ARROW}; background-repeat:no-repeat; background-position:right 8px center; background-size:12px`}>
-  ${options.map(x => Array.isArray(x) ? h('option', { value: x[0], selected: x[0] == value }, x[1]) : x)}
+  ${options.map(x => Array.isArray(x) ? h('option', { value: x[0], selected: x[0] == value, class: optionColor(x[0]) }, x[1]) : x)}
 <//>`;
 
+// Positions of the tooltip and its arrow. The arrow points to the middle of an icon button
 const TOOLTIP_ALIGN = {
-  center: "left-1/2 -translate-x-1/2",
-  left: "left-0",
-  right: "right-0",
+  center: ["left-1/2 -translate-x-1/2", "left-1/2 -translate-x-1/2"],
+  left: ["left-0", "left-3.5"],
+  right: ["right-0", "right-3.5"],
 };
 
 // Show a text below the children when the mouse is over them. align: "center",
 // or "left" / "right" for children at the edge, where a centered text gets cut off
+// Only the appearance is animated. Otherwise, tooltips fade out when the page loads
 export const Tooltip = ({ text, align = "center", children }) => html`<span class="relative inline-flex group">
   ${children}
   <span
     role="tooltip"
-    class="hidden group-hover:block absolute z-20 top-full mt-1 px-2 py-0.5
-      ${TOOLTIP_ALIGN[align]}
-      rounded-sm border border-neutral-600 bg-neutral-900 text-xs text-neutral-200
-      whitespace-nowrap pointer-events-none"
-  >${text}<//>
+    class="absolute z-20 top-full mt-2 px-2.5 py-1 ${TOOLTIP_ALIGN[align][0]}
+      rounded-md bg-neutral-300 shadow-lg shadow-black/40
+      text-xs font-medium text-neutral-800 whitespace-nowrap pointer-events-none
+      invisible opacity-0 group-hover:visible group-hover:opacity-100
+      group-hover:transition-opacity group-hover:duration-150"
+  >
+    <span class="absolute -top-1 h-2 w-2 rotate-45 bg-neutral-300 ${TOOLTIP_ALIGN[align][1]}" />
+    ${text}
+  <//>
 <//>`;
 
 export function Button({title, onclick, disabled, ref, classes, icon, ...rest}) {
