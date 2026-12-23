@@ -56,7 +56,18 @@ async function fetchArchive(spec, log) {
   return res.arrayBuffer();
 }
 
-async function loadRepo(spec, log) {
+const loading = {}; // Results of fetchRepo(), by the archive key
+
+// Return files of the archive. Several callers share one download
+function loadRepo(spec, log) {
+  loading[spec.key] ??= fetchRepo(spec, log).catch((err) => {
+    delete loading[spec.key]; // Try again next time
+    throw err;
+  });
+  return loading[spec.key];
+}
+
+async function fetchRepo(spec, log) {
   const cached = await readCachedFiles(spec.key);
   if (cached) {
     log(`Using cached extracted ${spec.mount}`);

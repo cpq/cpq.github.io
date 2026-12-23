@@ -200,18 +200,24 @@ async function program(mcu, c, m, bin, log) {
 
 // Detect the connected debug probe and flash the firmware through it.
 // Must be called from a click handler, as the browser may ask to choose a device.
+// getFirmware() returns a promise of the firmware, null means do not flash. It is
+// called after the device is chosen, because browsers do not ask long after a click.
 // onselect(dev) is called when the probe is known, before using it. onstart(dev)
 // is called when the firmware is written, just before it starts
-export async function flashFirmware(bin, micro, log, { onselect, onstart } = {}) {
+export async function flashFirmware(getFirmware, micro, log, { onselect, onstart } = {}) {
   const m = getMicro(micro);
   const c = CONTROLLERS[m?.series];
   if (!c) throw new Error(`flashing ${micro} is not supported`);
-  if (bin.length > m.flash * 1024) throw new Error(`firmware does not fit in ${m.flash} KB`);
 
   const dev = await selectDevice();
   const probe = findProbe(dev);
   log(`Using ${probe.name}: ${dev.productName}`);
   await onselect?.(dev);
+
+  const bin = await getFirmware();
+  if (bin === null) return;
+  if (!bin) throw new Error("no firmware.bin");
+  if (bin.length > m.flash * 1024) throw new Error(`firmware does not fit in ${m.flash} KB`);
   try {
     const mcu = await probe.open(dev, c.ap);
     mcu.read32 = async (addr) => {

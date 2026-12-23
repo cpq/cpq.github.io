@@ -2,20 +2,15 @@
 // All rights reserved.
 
 "use strict";
-import { h, html, render, useEffect, useLayoutEffect, useMemo, useRef, useSignalEffect, useSignal } from "./bundle.js";
+import { h, html, render, useLayoutEffect, useMemo, useRef, useSignalEffect, useSignal } from "./bundle.js";
 import { Toolbar, download } from "./toolbar.js";
 import { Button, Tooltip } from "./controls.js";
 import { hexDump } from "./hex.js";
 import { Sidebar } from "./sidebar.js";
 import { Ace} from "./ace.js";
-import { mountCmsis } from "./cmsis.js";
 import { SnapPanel } from "./panel.js";
 import { ConnectButton } from "./serial.js";
 import { addEntries, appendLog } from "./log.js";
-
-function hasCmsisFiles(files) {
-  return Object.keys(files ?? {}).some((name) => name.startsWith("cmsis_"));
-}
 
 // Return the state to keep in localStorage: without CMSIS and built binaries
 function persistentState(state) {
@@ -31,6 +26,13 @@ function Editor({sigState}) {
   const data = sigState.value.files?.[file] ?? '';
   const isBinary = typeof data !== 'string';
   const text = useMemo(() => isBinary ? hexDump(data) : data, [data]);
+  // CMSIS is not a part of the project, it is downloaded for every build
+  const isEditable = file in (sigState.value.files ?? {}) && !isBinary && !file.startsWith("cmsis_");
+  const onchange = (text) => {
+    const files = { ...sigState.value.files, [file]: text };
+    // isEdited: changed since the project was created, isStale: since the last build
+    sigState.value = { ...sigState.value, files, isEdited: true, isStale: true };
+  };
 
   return html`
 <div class="relative flex-grow min-h-0 flex flex-col ${isBinary ? 'pt-10' : ''}">
@@ -47,7 +49,8 @@ function Editor({sigState}) {
   <${Ace}
     code=${text}
     name=${file}
-    readonly=${true}
+    readonly=${!isEditable}
+    onchange=${onchange}
     showGutter=${false}
   />
 <//>`;
@@ -108,29 +111,6 @@ function loadState() {
 
 function App() {
   const sigState = useSignal(useMemo(loadState, []));
-
-  useEffect(() => {
-    const mount = sigState.value.cmsisMount;
-    if (!mount || hasCmsisFiles(sigState.value.files)) return;
-
-    appendLog(sigState, `Restoring CMSIS for ${mount.micro}`);
-    mountCmsis(mount.micro, mount.board, {
-      log: (line) => appendLog(sigState, line),
-    }).then((files) => {
-      if (
-        sigState.value.micro === mount.micro &&
-        sigState.value.board === mount.board
-      ) {
-        sigState.value = {
-          ...sigState.value,
-          files: { ...(sigState.value.files ?? {}), ...files },
-        };
-        appendLog(sigState, "CMSIS restored");
-      }
-    }).catch((err) => {
-      appendLog(sigState, `CMSIS restore error: ${err.message}`);
-    });
-  }, []);
 
   useSignalEffect(() => {
     localStorage.setItem("stm32_state", JSON.stringify(persistentState(sigState.value)));

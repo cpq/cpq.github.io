@@ -37,18 +37,33 @@ function buildFirmware(files, log) {
   });
 }
 
+let building = null; // Promise of the build in progress
+
+// Return true if firmware is built, and no files have changed after that
+const isBuilt = (state) => !!state.files?.["firmware.bin"] && !state.isStale;
+
 // Board and MCU selectors. Changing either one regenerates project files
 function ProjectSettings({ sigState }) {
-  function refetchFiles(micro = sigState.value.micro, board = sigState.value.board) {
+  // Load project files, then CMSIS folders, which take longer to download
+  async function refetchFiles(micro = sigState.value.micro, board = sigState.value.board) {
     if (!micro) return;
-    generateProjectFiles(micro, board).then((files) => {
-      if (sigState.value.micro === micro && sigState.value.board === board) {
-        sigState.value = {
-          ...sigState.value,
-          files: { ...(sigState.value.files ?? {}), ...files },
-        };
-      }
-    });
+    const isSame = () => sigState.value.micro === micro && sigState.value.board === board;
+    const log = (line) => appendLog(sigState, line);
+    const addFiles = (files) => {
+      if (!isSame()) return;
+      sigState.value = {
+        ...sigState.value,
+        files: { ...(sigState.value.files ?? {}), ...files },
+      };
+    };
+    try {
+      const files = await generateProjectFiles(micro, board);
+      if (!sigState.value.isEdited) addFiles(files); // Do not overwrite user's changes
+      if (!isSame() || !Object.keys(files).length) return; // MCU name is not complete yet
+      addFiles(await mountCmsis(micro, board, { log }));
+    } catch (err) {
+      if (isSame()) log(`Failed to load files: ${err.message}`);
+    }
   }
 
   useEffect(() => {
@@ -63,12 +78,12 @@ function ProjectSettings({ sigState }) {
         : board == "custom"
           ? sigState.value.micro
           : Boards.find((x) => x.name == board).micro;
-    sigState.value = { ...sigState.value, board, micro, files: {}, openDirs: {}, cmsisMount: null };
+    sigState.value = { ...sigState.value, board, micro, files: {}, openDirs: {}, isEdited: false };
     refetchFiles(micro, board);
   };
   const onmicro = (ev) => {
     const micro = ev.target.value;
-    sigState.value = { ...sigState.value, micro, files: {}, openDirs: {}, cmsisMount: null };
+    sigState.value = { ...sigState.value, micro, files: {}, openDirs: {}, isEdited: false };
     refetchFiles(micro, sigState.value.board);
   };
 
@@ -110,14 +125,14 @@ function ProjectSettings({ sigState }) {
 
 export function Toolbar({ sigState }) {
   const files = Object.keys(sigState.value.files || {});
-  const firmware = sigState.value.files?.["firmware.bin"]; // Set when built
+  const isUpToDate = isBuilt(sigState.value);
 
-  const onsave = () => {
+  const ondownload = () => {
     const zip = new JSZip();
-    for (const name of files) zip.file(`project/${name}`, sigState.value.files[name]);
+    for (const name of files) zip.file(`stm32/${name}`, sigState.value.files[name]);
     return zip.generateAsync({ type: "blob", compression: "DEFLATE" })
-      .then((blob) => download(blob, "project.zip"))
-      .catch((err) => appendLog(sigState, `Save error: ${err.message}`));
+      .then((blob) => download(blob, "stm32.zip"))
+      .catch((err) => appendLog(sigState, `Download error: ${err.message}`));
   };
 
   // Print an error and make sure the console is visible
@@ -129,66 +144,78 @@ export function Toolbar({ sigState }) {
     };
   };
 
-  // Serial console gets connected before the firmware starts, to show all its output
-  const onflash = () =>
-    flashFirmware(firmware, sigState.value.micro, (line) => appendLog(sigState, line), {
-      onselect: (dev) => allowProbePort(sigState, dev),
-      onstart: (dev) => connectProbePort(sigState, dev),
-    }).catch((err) => showError(`Flash failed: ${err.message}`));
-
-  const onbuild = () => {
+  // Build the project. Return firmware, or null on error
+  const build = async () => {
     const { micro, board } = sigState.value;
     const log = (line) => appendLog(sigState, line);
     const isSame = () => sigState.value.micro === micro && sigState.value.board === board;
 
-    log(`Preparing CMSIS for ${micro}`);
-    return mountCmsis(micro, board, { log }).then((cmsis) => {
-      if (!isSame()) return;
+    try {
+      log(`Preparing CMSIS for ${micro}`);
+      const cmsis = await mountCmsis(micro, board, { log });
+      if (!isSame()) return null;
       const files = { ...(sigState.value.files ?? {}), ...cmsis };
       for (const name in files) if (name.startsWith("firmware.")) delete files[name];
-      sigState.value = { ...sigState.value, cmsisMount: { micro, board }, files };
-      return buildFirmware(files, log).then((built) => {
-        if (!isSame()) return;
-        sigState.value = {
-          ...sigState.value,
-          files: { ...(sigState.value.files ?? {}), ...built },
-        };
-        for (const name in built) log(`${name}: ${built[name].length} bytes`);
-        log("Build done");
-      });
-    }).catch((err) => {
+      // Changes made from now on are not in this build, they set isStale again
+      sigState.value = { ...sigState.value, files, isStale: false };
+      const built = await buildFirmware(files, log);
+      if (!isSame()) return null;
+      sigState.value = {
+        ...sigState.value,
+        files: { ...(sigState.value.files ?? {}), ...built },
+      };
+      for (const name in built) log(`${name}: ${built[name].length} bytes`);
+      log("Build done");
+      return built["firmware.bin"];
+    } catch (err) {
       if (isSame()) showError(`Build failed: ${err.message}`);
-    });
+      return null;
+    }
   };
+
+  // Build the project if it has changed. Return firmware, or null on error
+  const onbuild = async () => {
+    while (building) await building; // Build and flash buttons can be pressed together
+    if (isBuilt(sigState.value)) return sigState.value.files["firmware.bin"];
+    building = build().finally(() => (building = null));
+    return building;
+  };
+
+  // Serial console gets connected before the firmware starts, to show all its output
+  const onflash = () =>
+    flashFirmware(onbuild, sigState.value.micro, (line) => appendLog(sigState, line), {
+      onselect: (dev) => allowProbePort(sigState, dev),
+      onstart: (dev) => connectProbePort(sigState, dev),
+    }).catch((err) => showError(`Flash failed: ${err.message}`));
 
   return html` <div class="flex items-center pl-2 pr-4 py-2 border-b gap-4">
     <div class="flex items-center gap-2 flex-grow">
       <${ProjectSettings} sigState=${sigState} />
-      <${Tooltip} text="Build firmware">
+      <${Tooltip} text=${isUpToDate ? "Build firmware (up to date)" : "Build firmware"}>
         <${Button}
           icon="hammer"
           classes="h-6"
           aria-label="Build firmware"
-          disabled=${!sigState.value.micro}
+          disabled=${!files.length || isUpToDate}
           onclick=${onbuild}
         />
       <//>
-      <${Tooltip} text=${firmware ? "Flash firmware" : "Flash firmware (build it first)"}>
+      <${Tooltip} text=${isUpToDate ? "Flash firmware" : "Build and flash firmware"}>
         <${Button}
           icon="lightning"
           classes="h-6"
           aria-label="Flash firmware"
-          disabled=${!firmware}
+          disabled=${!files.length}
           onclick=${onflash}
         />
       <//>
-      <${Tooltip} text="Save project.zip">
+      <${Tooltip} text="Download stm32.zip">
         <${Button}
-          icon="save"
+          icon="download"
           classes="h-6"
-          aria-label="Save project.zip"
+          aria-label="Download stm32.zip"
           disabled=${files.length == 0}
-          onclick=${onsave}
+          onclick=${ondownload}
         />
       <//>
     <//>

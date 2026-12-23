@@ -1,21 +1,25 @@
 'use strict';
-import {useRef, useEffect, html} from  './bundle.js';
+import {useRef, useEffect, useLayoutEffect, html} from  './bundle.js';
 
 export function Ace({code, name, readonly = true, onchange, highlightLine, isHidden, showGutter = false, moveToOffset}) {
   const ref = useRef();
 
-  useEffect(function() {
+  // Layout effects run before the next key press. Otherwise, when the user opens
+  // another file and types, the text of the old file could go to the new one
+  useLayoutEffect(function() {
+    ref.onchange = onchange;
+  });
+
+  useLayoutEffect(function() {
     if (ref.ace) {
       ref.ace.setReadOnly(readonly);
       ref.ace.renderer.$cursorLayer.element.style.display = readonly ? "none" : "block";
     }
   }, [readonly]);
 
-  useEffect(function() {
+  useLayoutEffect(function() {
     if (!ref.current) return;
     if (!ref.ace) {
-      ref.pos = {row: 0, column: 0};
-
       ref.ace = ace.edit(ref.current, {
         useSvgGutterIcons: false,
         showInvisibles: false,
@@ -34,8 +38,7 @@ export function Ace({code, name, readonly = true, onchange, highlightLine, isHid
       ref.ace.session.on('change', function(a, b) {
         if (ref.ignorechange == false) {
           const lineNumber = a.start.row;
-          onchange && onchange(ref.ace.getValue(), lineNumber);
-          ref.pos = a.action == 'remove' ? a.start : a.end;
+          ref.onchange && ref.onchange(ref.ace.getValue(), lineNumber);
         }
       });
     }
@@ -70,21 +73,18 @@ export function Ace({code, name, readonly = true, onchange, highlightLine, isHid
     }
   }, [highlightLine]);
 
-  useEffect(function() {
+  // Show the text, unless it is what the user has just typed. Setting the session
+  // value clears the undo history, so that undo can't bring back another file
+  useLayoutEffect(function() {
     if (!ref.ace) return;
+    if (ref.name === name && ref.ace.getValue() === code) return;
+    ref.name = name;
     ref.ignorechange = true;
-    ref.ace.setValue(code, -1);
-    ref.ace.moveCursorTo(ref.pos.row, ref.pos.column);
+    ref.ace.session.setValue(code);
+    ref.ace.scrollToRow(0);
+    ref.ace.renderer.scrollToX(0);
     ref.ignorechange = false;
-  }, [code]);
-
-  useEffect(() => {
-    if (!ref.ace) return;
-    ref.ignorechange = true;
-    ref.ace.setValue(code, -1);
-    ref.ace.moveCursorTo(ref.pos.row, ref.pos.column);
-    ref.ignorechange = false;
-  }, [code]);
+  }, [name, code]);
 
   useEffect(() => {
     if(!isHidden) {
