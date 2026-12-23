@@ -66,11 +66,12 @@ export async function openPort(port, ontext, onclose) {
     await port.close().catch(() => {});
     onclose();
   };
-  readAll();
+  const closed = readAll();
 
   return () => {
     isClosing = true;
-    return reader?.cancel().catch(() => {});
+    reader?.cancel().catch(() => {});
+    return closed;
   };
 }
 
@@ -131,6 +132,12 @@ export async function allowProbePort(sigState, dev) {
     if (err.name === "NotFoundError") isDeclined = true;
     else appendLog(sigState, "Press the connect button to see the serial output");
   });
+}
+
+// Disconnect the console, if it is connected to the serial port of the debug probe.
+// Flashing resets the probe, after that an open port does not receive anything
+export async function closeProbePort(sigState, dev) {
+  if (sigState.value.serial === `${dev.vendorId}:${dev.productId}`) await closePort?.();
 }
 
 // Connect the console to the serial port of the debug probe, if it is allowed

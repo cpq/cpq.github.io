@@ -202,9 +202,10 @@ async function program(mcu, c, m, bin, log) {
 // Must be called from a click handler, as the browser may ask to choose a device.
 // getFirmware() returns a promise of the firmware, null means do not flash. It is
 // called after the device is chosen, because browsers do not ask long after a click.
-// onselect(dev) is called when the probe is known, before using it. onstart(dev)
-// is called when the firmware is written, just before it starts
-export async function flashFirmware(getFirmware, micro, log, { onselect, onstart } = {}) {
+// onselect(dev) is called when the probe is known. onopen(dev) is called just
+// before using it. onstart(dev) is called when the firmware is written, just
+// before it starts. If flashing has failed, it is called too
+export async function flashFirmware(getFirmware, micro, log, { onselect, onopen, onstart } = {}) {
   const m = getMicro(micro);
   const c = CONTROLLERS[m?.series];
   if (!c) throw new Error(`flashing ${micro} is not supported`);
@@ -218,7 +219,9 @@ export async function flashFirmware(getFirmware, micro, log, { onselect, onstart
   if (bin === null) return;
   if (!bin) throw new Error("no firmware.bin");
   if (bin.length > m.flash * 1024) throw new Error(`firmware does not fit in ${m.flash} KB`);
+  let isStarted = false; // onstart() is called
   try {
+    await onopen?.(dev);
     const mcu = await probe.open(dev, c.ap);
     mcu.read32 = async (addr) => {
       const { buffer, byteOffset } = await mcu.read(addr, 4);
@@ -236,10 +239,12 @@ export async function flashFirmware(getFirmware, micro, log, { onselect, onstart
       throw new Error(`the connected MCU is not ${micro}`);
     }
     await program(mcu, c, m, bin, log);
+    isStarted = true;
     await onstart?.(dev);
     await resetAndRun(mcu);
     log(`Flashed ${bin.length} bytes`);
   } finally {
     await dev.close().catch(() => {});
+    if (!isStarted) await onstart?.(dev);
   }
 }

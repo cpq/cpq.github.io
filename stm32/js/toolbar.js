@@ -5,7 +5,7 @@ import { mountCmsis } from "./cmsis.js";
 import { Boards, generateProjectFiles, getMicroList } from "./micro.js";
 import { AutoComplete } from "./autocompl.js";
 import { appendLog } from "./log.js";
-import { allowProbePort, connectProbePort } from "./serial.js";
+import { allowProbePort, closeProbePort, connectProbePort } from "./serial.js";
 
 const MCU_LIST = getMicroList();
 
@@ -185,6 +185,7 @@ export function Toolbar({ sigState }) {
   const onflash = () =>
     flashFirmware(onbuild, sigState.value.micro, (line) => appendLog(sigState, line), {
       onselect: (dev) => allowProbePort(sigState, dev),
+      onopen: (dev) => closeProbePort(sigState, dev),
       onstart: (dev) => connectProbePort(sigState, dev),
     }).catch((err) => showError(`Flash failed: ${err.message}`));
 

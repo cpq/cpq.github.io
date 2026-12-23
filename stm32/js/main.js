@@ -21,18 +21,41 @@ function persistentState(state) {
   return { ...state, files, logs: (state.logs ?? []).slice(-50) };
 }
 
+// Shown in place of the editor when no file is open
+function Intro() {
+  return html`<div class="flex-grow min-h-0 overflow-auto flex">
+    <div class="m-auto max-w-lg p-8 text-neutral-400 leading-relaxed">
+      <h1 class="mb-3 text-xl font-bold text-slate-200">STM32 baremetal IDE<//>
+      <p class="mb-3">
+        This is a CMSIS-only, bare metal IDE for STM32 that runs in your browser. You can:
+      <//>
+      <ul class="list-disc pl-5">
+        <li>edit source files<//>
+        <li>build firmware<//>
+        <li>flash it to the board<//>
+        <li>see the serial logs<//>
+      <//>
+    <//>
+  <//>`;
+}
+
 function Editor({sigState}) {
   const file = sigState.value.file ?? '';
-  const data = sigState.value.files?.[file] ?? '';
+  const files = sigState.value.files ?? {};
+  const data = files[file] ?? '';
   const isBinary = typeof data !== 'string';
   const text = useMemo(() => isBinary ? hexDump(data) : data, [data]);
   // CMSIS is not a part of the project, it is downloaded for every build
-  const isEditable = file in (sigState.value.files ?? {}) && !isBinary && !file.startsWith("cmsis_");
+  const isEditable = file in files && !isBinary && !file.startsWith("cmsis_");
   const onchange = (text) => {
-    const files = { ...sigState.value.files, [file]: text };
+    const changed = { ...sigState.value.files, [file]: text };
     // isEdited: changed since the project was created, isStale: since the last build
-    sigState.value = { ...sigState.value, files, isEdited: true, isStale: true };
+    sigState.value = { ...sigState.value, files: changed, isEdited: true, isStale: true };
   };
+
+  // The open file can be missing, for example a built one after a page refresh.
+  // No files at all means they are being loaded, wait for them
+  if (!file || (Object.keys(files).length > 0 && !(file in files))) return h(Intro);
 
   return html`
 <div class="relative flex-grow min-h-0 flex flex-col ${isBinary ? 'pt-10' : ''}">

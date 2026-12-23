@@ -15,9 +15,11 @@ function makeTree(paths) {
 }
 
 function File({ name, path, level, sigState }) {
-  const onclick = () => (sigState.value = { ...sigState.value, file: path });
+  const isSelected = sigState.value.file === path;
+  // Click on the selected file closes it
+  const onclick = () => (sigState.value = { ...sigState.value, file: isSelected ? "" : path });
   return html` <div
-    class="pr-4 cursor-pointer ${sigState.value.file === path
+    class="pr-4 cursor-pointer ${isSelected
       ? "bg-neutral-700"
       : ""}"
     style=${`padding-left:${8 + level * 14}px`}
