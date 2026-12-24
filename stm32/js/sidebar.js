@@ -120,7 +120,7 @@ function NewFile({ sigState }) {
       <input
         type="text"
         class="flex-1 min-w-0 bg-transparent outline-none text-slate-200 placeholder:text-neutral-600"
-        placeholder="new file"
+        placeholder="new file, e.g. a/b/foo.c"
         aria-label="New file name"
         spellcheck="false"
         oninput=${() => (sigError.value = null)}
