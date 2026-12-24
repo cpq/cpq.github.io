@@ -1,4 +1,5 @@
 import { h, html, useSignal } from "./bundle.js";
+import { CMSIS_DIRS, sigLoading } from "./cmsis.js";
 import { Icon } from "./controls.js";
 import { sigDebug } from "./debug.js";
 
@@ -169,12 +170,23 @@ function Folder({ name, node, path, level, sigState }) {
   `;
 }
 
+// Takes the place of a CMSIS folder until it is downloaded and unpacked
+const LoadingFolder = ({ name }) => html`<div
+  class="flex items-center gap-1.5 h-6 mx-1 pl-1 pr-2 text-neutral-500"
+  title="Loading ${name}"
+>
+  <${Icon} name="spinner" classes="animate-spin" css="flex:none; width:12px; height:12px; stroke-width:4px" />
+  <${Icon} name="tree-folder" css=${ICON_SIZE} />
+  <span class="flex-1 min-w-0 truncate">${name}<//>
+<//>`;
+
 function Tree({ node, level, base, sigState }) {
   const dirs = Object.keys(node.dirs).sort();
   const files = node.files.sort((a, b) => a.name.localeCompare(b.name));
   return html`
     ${dirs.map((name) => {
       const path = base ? `${base}/${name}` : name;
+      if (node.dirs[name].isLoading) return h(LoadingFolder, { name });
       return h(Folder, { name, node: node.dirs[name], path, level, sigState });
     })}
     ${files.map((file) => h(File, { ...file, level, sigState }))}
@@ -184,6 +196,8 @@ function Tree({ node, level, base, sigState }) {
 function FileList({ sigState }) {
   const files = Object.keys(sigState.value.files ?? []);
   const tree = makeTree(files);
+  const isLoading = sigLoading.value > 0 && files.length > 0;
+  for (const name of isLoading ? CMSIS_DIRS : []) tree.dirs[name] ??= { isLoading };
   return html` <div class="flex-grow overflow-auto py-2">
     <div
       class="font-bold border-b bg-neutral-800 px-4 py-1 flex items-center justify-between hidden"

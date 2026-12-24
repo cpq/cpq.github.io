@@ -1,3 +1,4 @@
+import { signal } from "./bundle.js";
 import { getMicro } from "./micro.js";
 
 const DB_NAME = "stm32-cmsis-cache";
@@ -118,12 +119,20 @@ function repoSpecs(micro, board) {
   ];
 }
 
+export const CMSIS_DIRS = ["cmsis_arm", "cmsis_stm32"]; // Made by mountCmsis()
+export const sigLoading = signal(0); // Number of mountCmsis() calls in progress
+
 export async function mountCmsis(micro, board, { log = () => {} } = {}) {
-  const mounted = {};
-  for (const spec of repoSpecs(micro, board)) {
-    const files = await loadRepo(spec, log);
-    Object.assign(mounted, files);
-    log(`Mounted ${Object.keys(files).length} files under ${spec.mount}/`);
+  sigLoading.value++;
+  try {
+    const mounted = {};
+    for (const spec of repoSpecs(micro, board)) {
+      const files = await loadRepo(spec, log);
+      Object.assign(mounted, files);
+      log(`Mounted ${Object.keys(files).length} files under ${spec.mount}/`);
+    }
+    return mounted;
+  } finally {
+    sigLoading.value--;
   }
-  return mounted;
 }
