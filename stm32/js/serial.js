@@ -194,7 +194,7 @@ export function ConnectButton({ sigState }) {
     <${Button}
       icon="plug"
       title=${sigDevice.value}
-      classes="h-6 text-xs"
+      classes="text-xs"
       aria-label=${title}
       onclick=${onclick}
     />

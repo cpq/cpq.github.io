@@ -77,15 +77,15 @@ function DeleteButton({ path, sigState }) {
   <//>`;
 }
 
-// Icons of the files: [name, icon, color]
+// Icons of the files: [name, icon]
 const FILE_ICONS = [
-  [/\.c$/, "letter-c", "text-sky-400"],
-  [/\.h$/, "letter-h", "text-violet-400"],
-  [/\.s$/i, "letter-s", "text-rose-400"],
-  [/\.ld$/, "layers", "text-emerald-400"],
-  [/^Makefile$/, "hammer", "text-orange-400"],
-  [/^firmware\./, "chip", "text-teal-400"],
-  [/./, "file", "text-neutral-500"],
+  [/\.c$/, "letter-c"],
+  [/\.h$/, "letter-h"],
+  [/\.s$/i, "letter-s"],
+  [/\.ld$/, "layers"],
+  [/^Makefile$/, "hammer"],
+  [/^firmware\./, "chip"],
+  [/./, "file"],
 ];
 
 const ICON_SIZE = "flex:none; width:0.85rem; height:0.85rem;";
@@ -94,7 +94,7 @@ const ICON_SIZE = "flex:none; width:0.85rem; height:0.85rem;";
 const Row = ({ level, path, isSelected, onclick, sigState, children }) => html`<div
   class="group flex items-center gap-1.5 h-6 mx-1 pl-1 pr-2 rounded cursor-pointer
     ${isSelected ? "bg-teal-500/20 text-white" : "hover:bg-neutral-700/60"}
-    ${isGenerated(path) && !isSelected ? "text-neutral-400" : ""}"
+    ${isSelected ? "" : isGenerated(path) ? "text-neutral-400/80" : "text-neutral-300"}"
   title=${path}
   onclick=${onclick}
 >
@@ -133,13 +133,13 @@ function NewFile({ sigState }) {
 
 function File({ name, path, level, sigState }) {
   const isSelected = sigState.value.file === path;
-  const [, icon, color] = FILE_ICONS.find(([re]) => re.test(name));
+  const [, icon] = FILE_ICONS.find(([re]) => re.test(name));
   // Click on the selected file closes it
   const onclick = () => {
     sigState.value = { ...sigState.value, file: isSelected ? "" : path, moveTo: null };
   };
   return html`<${Row} ...${{ level, path, isSelected, onclick, sigState }}>
-    <${Icon} name=${icon} classes="ml-[18px] ${color}" css="${ICON_SIZE} stroke-width:3px" />
+    <${Icon} name=${icon} classes="ml-[18px] text-neutral-500" css="${ICON_SIZE} stroke-width:3px" />
     <span class="flex-1 min-w-0 truncate">${name}<//>
   <//>`;
 }
@@ -161,10 +161,10 @@ function Folder({ name, node, path, level, sigState }) {
       />
       <${Icon}
         name=${isOpen ? "tree-folder-open" : "tree-folder"}
-        classes=${isGenerated(path) ? "text-neutral-500" : "text-amber-400"}
+        classes=${isGenerated(path) ? "text-neutral-500" : "text-amber-400/60"}
         css="${ICON_SIZE} fill:currentColor; fill-opacity:0.25"
       />
-      <span class="flex-1 min-w-0 truncate ${isGenerated(path) ? "" : "text-amber-100"}">${name}<//>
+      <span class="flex-1 min-w-0 truncate ${isGenerated(path) ? "" : "text-amber-100/75"}">${name}<//>
     <//>
     ${isOpen ? h(Tree, { node, level: level + 1, base: path, sigState }) : null}
   `;

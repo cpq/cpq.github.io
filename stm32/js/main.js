@@ -76,7 +76,6 @@ function Editor({sigState}) {
     <${Tooltip} text="Download ${file}, ${data.length} bytes" align="left">
       <${Button}
         icon="download"
-        classes="h-6"
         aria-label="Download ${file}"
         onclick=${() => download(new Blob([data]), file)}
       />
@@ -127,11 +126,10 @@ function Console({sigState}) {
             html`<div key=${id} class="min-h-[1rem] ${isSerial ? "text-fuchsia-400" : ""}">${text}<//>`)
         : "Console..."}
     <//>
-    <div class="absolute top-2 right-5 z-10 flex gap-2">
+    <div class="absolute top-2 right-5 z-10 flex gap-2 rounded bg-neutral-800">
       <${Tooltip} text="Clear logs" align="right">
         <${Button}
           icon="trash"
-          classes="h-6"
           aria-label="Clear logs"
           disabled=${!logs.length}
           onclick=${onclear}

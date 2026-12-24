@@ -130,7 +130,6 @@ export function Toolbar({ sigState }) {
       <${Tooltip} text=${isUpToDate ? "Build firmware (up to date)" : "Build firmware"}>
         <${Button}
           icon="hammer"
-          classes="h-6"
           aria-label="Build firmware"
           disabled=${!files.length || isUpToDate || isDebugging}
           onclick=${onbuild}
@@ -139,7 +138,6 @@ export function Toolbar({ sigState }) {
       <${Tooltip} text=${isUpToDate ? "Flash firmware" : "Build and flash firmware"}>
         <${Button}
           icon="lightning"
-          classes="h-6"
           aria-label="Flash firmware"
           disabled=${!files.length || isDebugging}
           onclick=${onflash}
@@ -148,7 +146,6 @@ export function Toolbar({ sigState }) {
       <${Tooltip} text="Download stm32.zip">
         <${Button}
           icon="download"
-          classes="h-6"
           aria-label="Download stm32.zip"
           disabled=${files.length == 0}
           onclick=${ondownload}

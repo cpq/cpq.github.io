@@ -59,7 +59,6 @@ function DebugTab({ sigState }) {
       ${buttons.map(([title, icon, isEnabled, onclick]) => html`<${Tooltip} text=${title} align="left">
         <${Button}
           icon=${icon}
-          classes="h-6"
           aria-label=${title}
           disabled=${!isEnabled}
           onclick=${onclick}

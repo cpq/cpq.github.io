@@ -8,7 +8,7 @@ export const Icon = ({ name, css, classes, ...rest}) => html`
   dangerouslySetInnerHTML=${{ __html: ICONS[name] }} />`;
 
 export const Input = ({ classes, ...rest }) => html`<input type="text" ...${rest}
-  class="input outline outline-transparent text-slate-700 px-2 rounded-sm h-6 disabled:bg-stone-400 ${classes}" />`;
+  class="input block outline outline-transparent text-slate-700 px-2 rounded h-6 disabled:bg-stone-400 ${classes}" />`;
 
 // Select arrow. The browser's own arrow sticks to the right edge and can't be moved
 const ARROW = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23334155' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E")`;
@@ -17,7 +17,7 @@ const ARROW = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'
 const optionColor = (value) => (value ? "text-slate-700" : "text-slate-400");
 
 export const Select = ({ classes, options, value, ...rest }) => html`<select ...${rest}
-class="select appearance-none bg-white outline outline-transparent ${optionColor(value)} pl-2 pr-7 rounded-sm h-6 disabled:bg-stone-400 ${classes}"
+class="select appearance-none bg-white outline outline-transparent ${optionColor(value)} pl-2 pr-7 rounded h-6 disabled:bg-stone-400 ${classes}"
 style=${`background-image:${ARROW}; background-repeat:no-repeat; background-position:right 8px center; background-size:12px`}>
   ${options.map(x => Array.isArray(x) ? h('option', { value: x[0], selected: x[0] == value, class: optionColor(x[0]) }, x[1]) : x)}
 <//>`;
@@ -56,18 +56,21 @@ export function Button({title, onclick, disabled, ref, classes, icon, ...rest}) 
       res.finally(() => sigSpin.value = false);
     }
   };
-  // const styles = 'bg-emerald-600 hover:bg-emerald-700 disabled:bg-stone-500';
-  const styles = 'bg-teal-600 hover:bg-teal-700 disabled:bg-stone-500';
+  const styles = `ring-1 ring-inset enabled:text-teal-300 enabled:bg-teal-500/15 enabled:ring-teal-500/35
+    enabled:hover:text-teal-100 enabled:hover:bg-teal-500/30 enabled:hover:ring-teal-500/60
+    enabled:active:scale-95 transition
+    focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400
+    disabled:text-neutral-500 disabled:ring-neutral-700`;
   return html`
 <button type="button"
-  class="relative inline-flex justify-center items-center rounded-sm px-2.5 py-0.5 font-semibold text-white shadow-sm ${styles} ${classes ?? ''}"
+  class="relative inline-flex justify-center items-center h-6 rounded px-2.5 font-semibold ${styles} ${classes ?? ''}"
   ...${rest} ref=${ref} onclick=${cb} disabled=${disabled || sigSpin.value} >
   ${sigSpin.value ? html`
     <span
       aria-hidden="true"
       class="absolute inset-0 flex items-center justify-center"
     >
-      <span class="h-3 w-3 rounded-full border-2 border-white/40 border-t-white animate-spin"><//>
+      <span class="h-3 w-3 rounded-full border-2 border-teal-300/30 border-t-teal-300 animate-spin"><//>
     <//>
   ` : null}
   <span class="inline-flex items-center gap-2 ${sigSpin.value ? 'opacity-0' : ''}">
