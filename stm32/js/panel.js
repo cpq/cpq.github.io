@@ -11,7 +11,7 @@ const ARROWS = {
 const clamp = (v) => Math.min(90, Math.max(10, v));
 
 export const PanelTitle = ({ children }) => html`<div
-  class="flex-none px-3 py-1 text-[11px] font-bold uppercase"
+  class="flex-none flex justify-between gap-2 px-3 py-1 text-[11px] font-bold uppercase whitespace-nowrap"
 >${children}<//>`;
 
 // Main area (children) plus a panel at the given side: "bottom", "left"

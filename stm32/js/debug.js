@@ -29,6 +29,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function openCpu(mcu) {
   const ctrl = await mcu.read32(FP_CTRL);
   const count = ((ctrl >>> 4) & 15) + (((ctrl >>> 12) & 7) << 4); // Max breakpoints
+  // Cortex-M4 has the first version of the breakpoint registers. They hold the address
+  // of a word, and tell which half of it has the instruction
+  const isOld = ctrl >>> 28 === 0;
+  const encode = (addr) =>
+    isOld ? (addr & 0x1ffffffc) + (addr & 2 ? 0x80000001 : 0x40000001) : addr + 1;
   const written = []; // Values of the breakpoint registers
   let active = []; // Addresses of the breakpoints that are set
   let saved = null; // Breakpoints to restore, when runTo() has added its own
@@ -62,7 +67,7 @@ export async function openCpu(mcu) {
       active = addrs.slice(0, count);
       saved = null;
       for (let i = 0; i < count; i++) {
-        const value = i < active.length ? active[i] + 1 : 0;
+        const value = i < active.length ? encode(active[i]) : 0;
         if (value !== written[i]) await mcu.write32(FP_COMP + i * 4, value);
         written[i] = value;
       }

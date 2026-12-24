@@ -75,21 +75,25 @@ function Register({ sigState, path, name, addr, text, isUnsafe, fields }) {
   `;
 }
 
+// Link to the reference manual of the selected MCU, shown in the section title
+function ManualLink({ sigState }) {
+  const manual = getMicro(sigState.value.micro ?? "")?.manual;
+  return manual && html`<span class="font-normal normal-case text-muted">
+    manual: <a
+      href=${manual}
+      target="_blank"
+      rel="noreferrer"
+      class="text-link hover:underline"
+    >${manual.match(/rm\d+/)[0].toUpperCase()}<//>
+  <//>`;
+}
+
 function Peripherals({ sigState }) {
   const list = getPeripherals(sigState.value);
   const isStopped = sigDebug.value?.status === "stopped";
-  const manual = getMicro(sigState.value.micro ?? "")?.manual;
   return html`<div class="flex-grow min-h-0 overflow-auto pb-2">
-    ${manual && html`<div class="px-3 pb-2 text-xs text-muted">
-      Reference manual: <a
-        href=${manual}
-        target="_blank"
-        rel="noreferrer"
-        class="text-link hover:underline"
-      >${manual.match(/rm\d+/)[0].toUpperCase()}<//>
-    <//>`}
     ${!isStopped && html`<div class="px-3 pb-2 text-xs text-muted">
-      ${list.length ? "Values are shown when the program is stopped"
+      ${list.length ? "Stop the program to see values"
         : sigState.value.micro ? "Build the project to see the peripherals"
         : "Select a board to see its peripherals"}
     <//>`}
@@ -125,7 +129,7 @@ export function DebugPanel({ sigState }) {
     panel=${html`<${Rows} sigState=${sigState} list=${list} />`}
   >${above}<//>`;
   const peripherals = html`
-    <${PanelTitle}>Peripherals<//>
+    <${PanelTitle}>Peripherals<${ManualLink} sigState=${sigState} /><//>
     <${Peripherals} sigState=${sigState} />
   `;
   return html`<div class="flex-grow min-h-0 flex flex-col bg-panel">

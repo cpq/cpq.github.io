@@ -31,10 +31,21 @@ async function checkStatus(dev, what, addr) {
   }
 }
 
+// Set the speed of the debug wires to 1.8 MHz. After a USB reset, ST-LINK/V2 uses a
+// higher one, and Nucleo-L432KC gives wrong answers then. V3 has another command for
+// that, and firmware older than V2J22 has none
+async function setSpeed(dev) {
+  const version = (await request(dev, [0xf1], 6)).getUint16(0);
+  if (version >>> 12 === 2 && ((version >>> 6) & 63) >= 22) {
+    await request(dev, [0xf2, 0x43, 1, 0], 2);
+  }
+}
+
 // Connect to the MCU while holding it in reset. That works even if the current
 // firmware sleeps or reuses debug pins. ap: access port number of the CPU core.
 // isAttach: do not reset the MCU
 async function enterSwd(dev, ap, isAttach) {
+  await setSpeed(dev);
   if (!isAttach) await request(dev, [0xf2, 0x3c, 0], 2);  // Drive NRST low
   await request(dev, [0xf2, 0x30, 0xa3], 2);      // Enter SWD, this does not reset the MCU
   await request(dev, [0xf2, 0x4b, ap, 1], 2);     // Init access port

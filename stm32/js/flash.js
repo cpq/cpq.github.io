@@ -32,6 +32,11 @@ const DEVICES = {
   0x449: { name: "STM32F74x/F75x", match: /^f7(45|46|50|56)$/ },
   0x451: { name: "STM32F76x/F77x", match: /^f7(65|67|69|77|79)$/ },
   0x452: { name: "STM32F72x/F73x", match: /^f7(22|23|30|32|33)$/ },
+  0x415: { name: "STM32L47x/L48x", match: /^l4(71|75|76|85|86)$/ },
+  0x435: { name: "STM32L43x/L44x", match: /^l4(31|32|33|42|43)$/ },
+  0x461: { name: "STM32L49x/L4Ax", match: /^l4(96|a6)$/ },
+  0x462: { name: "STM32L45x/L46x", match: /^l4(51|52|62)$/ },
+  0x464: { name: "STM32L41x/L42x", match: /^l4(12|22)$/ },
   0x483: { name: "STM32H72x/H73x", match: /^h723$/ },
   0x484: { name: "STM32H56x/H57x", match: /^h563$/ },
 };
@@ -101,6 +106,25 @@ const CONTROLLERS = {
       return Array.from({ length: count }, (_, i) => ({
         offset: i * 0x2000,
         select: (i % half) * bit(6) + ((i >= half) !== isSwapped ? bit(31) : 0),
+      }));
+    },
+  },
+  l4: {  // RM0394, 3.7
+    ap: 0,
+    id: 0xe0042000,
+    key: 0x40022008, status: 0x40022010, control: 0x40022014, clear: 0x40022010,
+    busy: bit(16), errors: 0xfa, clearErrors: 0xc3fb,
+    lock: bit(31), program: bit(0), erase: bit(1), start: bit(16),
+    block: 8,
+    sectors: async (mcu, m, size) => {
+      const count = size / 0x800;
+      // Chips with 1 MB always have two banks. Smaller ones have an option bit for that
+      const hasTwoBanks = /^[789a]/.test(m.family) &&
+        (size === 0x100000 || !!((await mcu.read32(0x40022020)) & bit(21)));
+      const half = hasTwoBanks ? count / 2 : count;
+      return Array.from({ length: count }, (_, i) => ({
+        offset: i * 0x800,
+        select: (i % half) * bit(3) + (i >= half ? bit(11) : 0),
       }));
     },
   },

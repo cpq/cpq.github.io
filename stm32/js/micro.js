@@ -2,6 +2,7 @@ export const Boards = [
   { name: "Nucleo-F756ZG", micro: "stm32f756zg" },
   { name: "Nucleo-H723ZG", micro: "stm32h723zg", leds: "B0,E1,B14" },
   { name: "Nucleo-H563ZI", micro: "stm32h563zi", leds: "B0,F4,G4" },
+  { name: "Nucleo-L432KC", micro: "stm32l432kc", leds: "B3", uart_pins: "A2,A15" },
 ];
 
 // Reference manuals describe registers. Micros has their file names, by MCU family
@@ -138,7 +139,74 @@ export const Micros = {
   },
   l0: { arch: ["m0+"] },
   l1: { arch: ["m3"] },
-  l4: { arch: ["m4f"] },
+  l4: {
+    arch: ["m4f"],
+    cmsis_repo_version: "v1.7.5",
+    cpu_flags: "-mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16 --target=thumbv7em-none-eabihf",
+    uart: "USART2",
+    uart_pins: "A2,A3", // TX, RX
+    leds: "A5",
+    manuals: {
+      "12,22,31,32,33,42,43,51,52,62": "rm0394-stm32l41xxx42xxx43xxx44xxx45xxx46xxx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+      "75,76,85,86,96,a6": "rm0351-stm32l47xxx-stm32l48xxx-stm32l49xxx-and-stm32l4axxx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+    },
+    // ram is what follows 0x20000000 without gaps. 47, 48, 49 and 4a have another
+    // 32 or 64 KB at 0x10000000
+    families: {
+      12: [
+        { models: "k8,t8,c8,r8", ram: 40, flash: 64 },
+        { models: "kb,tb,cb,rb", ram: 40, flash: 128 },
+      ],
+      22: [{ models: "kb,tb,cb,rb", ram: 40, flash: 128 }],
+      31: [
+        { models: "kb,cb,rb", ram: 64, flash: 128 },
+        { models: "kc,cc,rc,vc", ram: 64, flash: 256 },
+      ],
+      32: [
+        { models: "kb", ram: 64, flash: 128 },
+        { models: "kc", ram: 64, flash: 256 },
+      ],
+      33: [
+        { models: "cb,rb", ram: 64, flash: 128 },
+        { models: "cc,rc,vc", ram: 64, flash: 256 },
+      ],
+      42: [{ models: "kc", ram: 64, flash: 256 }],
+      43: [{ models: "cc,rc,vc", ram: 64, flash: 256 }],
+      51: [
+        { models: "cc,rc,vc", ram: 160, flash: 256 },
+        { models: "ce,re,ve", ram: 160, flash: 512 },
+      ],
+      52: [
+        { models: "cc,rc,vc", ram: 160, flash: 256 },
+        { models: "ce,re,ve", ram: 160, flash: 512 },
+      ],
+      62: [{ models: "ce,re,ve", ram: 160, flash: 512 }],
+      71: [
+        { models: "re,ve,qe,ze", ram: 96, flash: 512 },
+        { models: "rg,vg,qg,zg", ram: 96, flash: 1024 },
+      ],
+      75: [
+        { models: "rc,vc", ram: 96, flash: 256 },
+        { models: "re,ve", ram: 96, flash: 512 },
+        { models: "rg,vg", ram: 96, flash: 1024 },
+      ],
+      76: [
+        { models: "rc,vc", ram: 96, flash: 256 },
+        { models: "re,je,me,ve,qe,ze", ram: 96, flash: 512 },
+        { models: "rg,jg,mg,vg,qg,zg", ram: 96, flash: 1024 },
+      ],
+      85: [
+        { models: "jc", ram: 96, flash: 256 },
+        { models: "je", ram: 96, flash: 512 },
+      ],
+      86: [{ models: "rg,jg,vg,qg,zg", ram: 96, flash: 1024 }],
+      96: [
+        { models: "re,ve,qe,ze,ae", ram: 256, flash: 512 },
+        { models: "rg,vg,wg,qg,zg,ag", ram: 256, flash: 1024 },
+      ],
+      a6: [{ models: "rg,vg,qg,zg,ag", ram: 256, flash: 1024 }],
+    },
+  },
   l4plus: { arch: ["m4f"] },
   l5: { arch: ["m33f"] },
   u0: { arch: ["m0+"] },
