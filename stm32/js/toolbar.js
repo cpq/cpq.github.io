@@ -95,7 +95,7 @@ function ProjectSettings({ sigState }) {
     <div class="flex gap-2 items-center">
       <${AutoComplete}
         options=${MCU_LIST}
-        classes="w-28 ${!sigState.value.micro || Object.keys(sigState.value.files ?? {}).length > 0 ? '' : 'border border-red-500 bg-red-100'}"
+        classes="w-28 ${!sigState.value.micro || Object.keys(sigState.value.files ?? {}).length > 0 ? '' : 'border border-red-500'}"
         placeholder="stm32f756zg"
         value=${sigState.value.micro}
         oninput=${onmicro}
@@ -148,7 +148,7 @@ export function Toolbar({ sigState }) {
     [flashTitle, "lightning", canFlash && !isDebugging, onflash],
   ];
 
-  return html` <div class="flex items-center pl-2 pr-4 py-2 border-b gap-4">
+  return html` <div class="flex items-center pl-2 pr-4 py-1.5 border-b gap-4 bg-bar">
     <${ProjectSettings} sigState=${sigState} />
     <div class="flex-grow flex items-center gap-8">
       <${Search} sigState=${sigState} />
@@ -156,12 +156,20 @@ export function Toolbar({ sigState }) {
       <${DebugButtons} sigState=${sigState} canBuild=${canBuild} />
     <//>
     <div class="flex items-center gap-2">
-      <span class="font-bold text-neutral-400">STM32 baremetal IDE<//>
+      <span class="text-muted text-right leading-[14px]">
+        Developed by <a
+          href="https://mongoose.ws"
+          target="_blank"
+          rel="noreferrer"
+          class="text-link hover:underline"
+        >mongoose.ws<//>
+      <//>
       <img
         src="https://mongoose.ws/images/logo.svg"
-        height="32"
-        width="32"
+        height="28"
+        width="28"
         alt="Mongoose Logo"
+        class="flex-none"
       />
     <//>
   <//>`;

@@ -29,8 +29,8 @@ function persistentState(state) {
 // Shown in place of the editor when no file is open
 function Intro() {
   return html`<div class="flex-grow min-h-0 overflow-auto flex">
-    <div class="m-auto max-w-lg p-8 text-neutral-400 leading-relaxed">
-      <h1 class="mb-3 text-xl font-bold text-slate-200">STM32 baremetal IDE<//>
+    <div class="m-auto max-w-lg p-8 text-muted leading-relaxed">
+      <h1 class="mb-3 text-xl font-bold text-ink">STM32 baremetal IDE<//>
       <p class="mb-3">
         This is a CMSIS-only, bare metal IDE for STM32 that runs in your browser. You can:
       <//>
@@ -126,7 +126,7 @@ function Console({sigState}) {
             html`<div key=${id} class="min-h-[1rem] ${isSerial ? "text-fuchsia-400" : ""}">${text}<//>`)
         : "Console..."}
     <//>
-    <div class="absolute top-2 right-5 z-10 flex rounded bg-neutral-800">
+    <div class="absolute top-2 right-5 z-10 flex rounded bg-editor">
       <${Tooltip} text="Clear logs" align="right">
         <${Button}
           icon="trash"
@@ -169,7 +169,7 @@ function App() {
 
   // console.log(sigState.value);
   return html` <div
-    class="h-full flex flex-col bg-neutral-800 text-slate-200 text-sm"
+    class="h-full flex flex-col bg-editor text-ink text-sm"
   >
     <${Toolbar} sigState=${sigState} />
     <${SnapPanel}

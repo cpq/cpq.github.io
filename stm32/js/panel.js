@@ -10,12 +10,17 @@ const ARROWS = {
 // Keep panel size between 10 and 90 percent
 const clamp = (v) => Math.min(90, Math.max(10, v));
 
+export const PanelTitle = ({ children }) => html`<div
+  class="flex-none px-3 py-1 text-[11px] font-bold uppercase"
+>${children}<//>`;
+
 // Main area (children) plus a panel at the given side: "bottom", "left"
 // or "right".
 // Drag the line between them to resize the panel, click the button on the line
 // to snap it shut or open. defaultSize is percent of the whole area.
+// title is optional. It stays visible when the panel is shut
 // Panel layout { size, open } is stored in sigState.value[name]
-export function SnapPanel({ sigState, name, side, defaultSize, panel, children }) {
+export function SnapPanel({ sigState, name, side, defaultSize, title, panel, children }) {
   const root = useRef();
   const sigSize = useSignal(null); // Size while the line is being dragged
 
@@ -55,9 +60,9 @@ export function SnapPanel({ sigState, name, side, defaultSize, panel, children }
     <div class="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-col">${children}<//>
     <div
       class="group relative z-20 flex-none select-none touch-none ${isBottom ? "border-t" : "border-l"}
-        ${open ? "hover:border-teal-500" : ""}
+        ${open ? "hover:border-accent" : ""}
         ${open ? (isBottom ? "cursor-row-resize" : "cursor-col-resize") : ""}
-        ${sigSize.value === null ? "" : "border-teal-500"}"
+        ${sigSize.value === null ? "" : "border-accent"}"
       onpointerdown=${ondown}
       onpointermove=${onmove}
       onpointerup=${onup}
@@ -71,11 +76,11 @@ export function SnapPanel({ sigState, name, side, defaultSize, panel, children }
         type="button"
         title=${open ? "Hide panel" : "Show panel"}
         class="absolute flex items-center justify-center cursor-pointer
-          rounded border border-neutral-600 bg-[#303030] text-neutral-400
-          group-hover:border-teal-500 group-hover:bg-[#3a3a3a] group-hover:text-neutral-200
-          ${sigSize.value === null ? "" : "!border-teal-500"}
+          rounded border border-edge bg-handle text-muted
+          group-hover:border-accent group-hover:bg-selected group-hover:text-ink
+          ${sigSize.value === null ? "" : "!border-accent"}
           ${isBottom
-          ? `left-1/2 -translate-x-1/2 w-12 h-[15px] ${open ? "top-0 -translate-y-1/2" : "bottom-0"}`
+          ? `left-1/2 -translate-x-1/2 w-12 h-[15px] ${open || title ? "top-0 -translate-y-1/2" : "bottom-0"}`
           : `top-1/2 -translate-y-1/2 w-[15px] h-12
              ${open ? "left-0 -translate-x-1/2" : side === "left" ? "left-0" : "right-0"}`}"
         onpointerdown=${stop}
@@ -89,10 +94,11 @@ export function SnapPanel({ sigState, name, side, defaultSize, panel, children }
       <//>
     <//>
     <div
-      class="min-w-0 min-h-0 overflow-hidden flex flex-col ${open ? "" : "hidden"}"
-      style="flex:0 0 ${size}%"
+      class="min-w-0 min-h-0 overflow-hidden flex flex-col ${open || title ? "" : "hidden"}"
+      style="flex:0 0 ${open ? `${size}%` : "auto"}"
     >
-      ${panel}
+      ${title && html`<${PanelTitle}>${title}<//>`}
+      <div class="flex-grow min-h-0 flex flex-col ${open ? "" : "hidden"}">${panel}<//>
     <//>
   <//>`;
 }

@@ -67,7 +67,7 @@ function DeleteButton({ path, sigState }) {
   };
   return html`<button
     type="button"
-    class="flex-none text-neutral-500 hover:text-neutral-200 opacity-0 group-hover:opacity-100 focus:opacity-100"
+    class="flex-none text-muted hover:text-ink opacity-0 group-hover:opacity-100 focus:opacity-100"
     title="Delete"
     aria-label="Delete ${path}"
     onclick=${onclick}
@@ -78,14 +78,14 @@ function DeleteButton({ path, sigState }) {
 
 // A line of the tree. Children go after the indent guides
 const Row = ({ level, path, isSelected, onclick, sigState, children }) => html`<div
-  class="group flex items-center gap-1.5 h-6 mx-1 pl-1 pr-2 rounded cursor-pointer
-    ${isSelected ? "bg-teal-500/20 text-white" : "hover:bg-neutral-700/60"}
-    ${isSelected ? "" : isGenerated(path) ? "text-neutral-400/80" : "text-neutral-300"}"
+  class="group flex items-center gap-1.5 h-[22px] px-2 cursor-pointer
+    ${isSelected ? "bg-selected" : "hover:bg-hover"}
+    ${isGenerated(path) ? "text-muted" : ""}"
   title=${path}
   onclick=${onclick}
 >
   <div class="flex-none self-stretch flex -mr-1.5">
-    ${Array.from({ length: level }, () => html`<span class="ml-[6px] w-[10px] border-l border-neutral-700" />`)}
+    ${Array.from({ length: level }, () => html`<span class="ml-[6px] w-[10px] border-l border-edge/60" />`)}
   <//>
   ${children}
   <${DeleteButton} path=${path} sigState=${sigState} />
@@ -100,11 +100,10 @@ function NewFile({ sigState }) {
     if (!sigError.value) ev.target.value = "";
   };
   return html`<div>
-    <label class="flex items-center gap-1.5 h-6 mx-1 pl-[22px] pr-2 rounded cursor-text text-neutral-600
-      hover:text-neutral-400 focus-within:bg-neutral-700/60 focus-within:text-neutral-400">
+    <label class="flex items-center gap-1.5 h-[22px] pl-[26px] pr-2 cursor-text focus-within:bg-selected">
       <input
         type="text"
-        class="flex-1 min-w-0 bg-transparent outline-none text-slate-200 placeholder:text-neutral-600"
+        class="flex-1 min-w-0 bg-transparent outline-none placeholder:text-faint"
         placeholder="new file, e.g. a/b/foo.c"
         aria-label="New file name"
         spellcheck="false"
@@ -138,7 +137,7 @@ function Folder({ name, node, path, level, sigState }) {
   return html`
     <${Row} ...${{ level, path, onclick, sigState }}>
       <${Caret} isOpen=${isOpen} />
-      <span class="flex-1 min-w-0 truncate ${isGenerated(path) ? "" : "text-amber-100/75"}">${name}<//>
+      <span class="flex-1 min-w-0 truncate">${name}<//>
     <//>
     ${isOpen ? h(Tree, { node, level: level + 1, base: path, sigState }) : null}
   `;
@@ -146,7 +145,7 @@ function Folder({ name, node, path, level, sigState }) {
 
 // Takes the place of a CMSIS folder until it is downloaded and unpacked
 const LoadingFolder = ({ name }) => html`<div
-  class="flex items-center gap-1.5 h-6 mx-1 pl-1 pr-2 text-neutral-500"
+  class="flex items-center gap-1.5 h-[22px] px-2 text-faint"
   title="Loading ${name}"
 >
   <${Icon} name="spinner" classes="animate-spin" css="flex:none; width:12px; height:12px; stroke-width:4px" />
@@ -173,7 +172,7 @@ function FileList({ sigState }) {
   for (const name of isLoading ? CMSIS_DIRS : []) tree.dirs[name] ??= { isLoading };
   return html` <div class="flex-grow overflow-auto py-2">
     <div
-      class="font-bold border-b bg-neutral-800 px-4 py-1 flex items-center justify-between hidden"
+      class="font-bold border-b px-4 py-1 flex items-center justify-between hidden"
     >
       <span>Project Files<//>
     <//>
@@ -189,13 +188,13 @@ function ZipButtons({ sigState }) {
     ["Upload .zip", "upload", !sigDebug.value, () => uploadZip(sigState)],
     ["Download stm32.zip", "download", hasFiles, () => downloadZip(sigState)],
   ];
-  return html`<div class="absolute top-2 right-3 z-10 rounded bg-neutral-800 shadow-md shadow-black/40">
+  return html`<div class="absolute top-2 right-3 z-10 rounded bg-panel shadow-md shadow-black/40">
     <${ButtonSet} buttons=${buttons} align="right" />
   <//>`;
 }
 
 export function Sidebar({ sigState }) {
-  return html` <div class="relative flex-grow min-h-0 flex flex-col">
+  return html` <div class="relative flex-grow min-h-0 flex flex-col bg-panel">
     <${ZipButtons} sigState=${sigState} />
     <${FileList} sigState=${sigState} />
   <//>`;

@@ -68,10 +68,10 @@ export function AutoComplete({ value, oninput, options, ...rest }) {
       onBlur=${handleBlurEvent}
       ...${rest}
     />
-    <div class="px-1 w-full max-h-32 overflow-auto bg-white text-black absolute z-10 autocomplete ${sigIsOpen.value ? "" : "hidden"}"
+    <div class="px-1 w-full max-h-32 overflow-auto bg-panel ring-1 ring-edge absolute z-10 autocomplete ${sigIsOpen.value ? "" : "hidden"}"
         style="display: ${sigIsOpen.value ? "block" : "none"}">
       ${currentSuggestions.map((text, i) => html`<div
-          class="cursor-pointer ${i === sigSelected.value ? "active bg-gray-200" : ""}"
+          class="cursor-pointer ${i === sigSelected.value ? "active bg-selected" : ""}"
           onmousedown=${() => handleSuggestionClick(text)}>${text}<//>`)}
     <//>
   <//>`;

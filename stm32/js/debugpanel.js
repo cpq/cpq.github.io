@@ -4,15 +4,8 @@ import { html } from "./bundle.js";
 import { Caret } from "./controls.js";
 import { listBreakpoints, sigDebug, togglePeripheral } from "./debug.js";
 import { getMicro } from "./micro.js";
+import { PanelTitle, SnapPanel } from "./panel.js";
 import { formatBits, formatField, getPeripherals } from "./periph.js";
-
-const TABS = ["Debug", "Peripherals"];
-
-// A titled part of the debug tab
-const Section = ({ title, children }) => html`<div class="flex-1 min-h-0 flex flex-col border-t first:border-t-0">
-  <div class="flex-none px-3 py-1 text-xs font-semibold text-neutral-400">${title}<//>
-  <div class="flex-grow min-h-0 overflow-auto">${children}<//>
-<//>`;
 
 // Show the given line in the editor
 function showLine(sigState, path, line) {
@@ -29,44 +22,34 @@ function Row({ sigState, name, value, path, line, addr }) {
   const text = isKnown ? place : place.split("/").at(-1); // The C library has long paths
   return html`<button
     type="button"
-    class="w-full flex gap-3 px-3 py-0.5 text-left font-mono text-xs enabled:hover:bg-neutral-700"
+    class="w-full flex gap-3 px-3 py-0.5 text-left font-mono text-xs enabled:hover:bg-hover"
     title=${value ? `${name} = ${value}, ${place}` : place}
     disabled=${!isKnown}
     onclick=${() => showLine(sigState, path, line)}
   >
     ${name && html`<span class="flex-none">${name}<//>`}
-    <span class="min-w-0 truncate ${name ? "ml-auto text-neutral-400" : ""}">${value ?? text}<//>
+    <span class="min-w-0 truncate ${name ? "ml-auto text-muted" : ""}">${value ?? text}<//>
   <//>`;
 }
 
-function DebugTab({ sigState }) {
-  const { stack = [], variables = [] } = sigDebug.value ?? {};
-  return html`<div class="flex-grow min-h-0 flex flex-col">
-    <${Section} title="Variables">
-      ${variables.map((x) => html`<${Row} sigState=${sigState} ...${x} />`)}
-    <//>
-    <${Section} title="Call stack">
-      ${stack.map((x) => html`<${Row} sigState=${sigState} ...${x} />`)}
-    <//>
-    <${Section} title="Breakpoints">
-      ${listBreakpoints(sigState.value).map((x) => html`<${Row} sigState=${sigState} ...${x} />`)}
-    <//>
-  <//>`;
-}
+// Variables, calls or breakpoints
+const Rows = ({ sigState, list }) => html`<div class="flex-grow min-h-0 overflow-auto">
+  ${list.map((x) => html`<${Row} sigState=${sigState} ...${x} />`)}
+<//>`;
 
 // A line of the peripheral tree. isOpen is not set if there is nothing to open
 const TreeRow = ({ level, isOpen, onclick, title, classes, value, children }) => html`<div
-  class="flex items-center gap-1.5 h-6 mx-1 pl-1 pr-2 rounded hover:bg-neutral-700/60
-    ${onclick ? "cursor-pointer" : ""} ${classes}"
+  class="flex items-center gap-1.5 h-[22px] px-2 hover:bg-hover
+    ${onclick ? "cursor-pointer" : ""} ${classes ?? ""}"
   title=${title}
   onclick=${onclick}
 >
   <div class="flex-none self-stretch flex -mr-1.5">
-    ${Array.from({ length: level }, () => html`<span class="ml-[6px] w-[10px] border-l border-neutral-700" />`)}
+    ${Array.from({ length: level }, () => html`<span class="ml-[6px] w-[10px] border-l border-edge/60" />`)}
   <//>
   ${onclick ? html`<${Caret} isOpen=${isOpen} />` : html`<span class="flex-none w-3" />`}
   <span class="min-w-0 truncate">${children}<//>
-  <span class="flex-none ml-auto pl-2 text-neutral-400">${value}<//>
+  <span class="flex-none ml-auto pl-2 text-muted">${value}<//>
 <//>`;
 
 // A register with its value, and its bit fields when open
@@ -80,32 +63,32 @@ function Register({ sigState, path, name, addr, text, isUnsafe, fields }) {
       isOpen=${isOpen}
       onclick=${fields.length ? () => togglePeripheral(sigState, path) : null}
       title="${name}, 0x${addr.toString(16)}\n${text}${note}"
-      classes="font-mono text-xs text-neutral-300"
+      classes="font-mono text-xs"
       value=${isUnsafe ? "not read" : value}
     >${name}<//>
     ${isOpen && fields.map((x) => html`<${TreeRow}
       level=${2}
       title="${x.name}, bits ${formatBits(x.mask)}\n${x.text}"
-      classes="font-mono text-xs text-neutral-400"
+      classes="font-mono text-xs text-muted"
       value=${Number(value) >= 0 ? formatField(Number(value), x.mask) : ""}
-    >${x.name} <span class="text-neutral-600">${formatBits(x.mask)}<//><//>`)}
+    >${x.name} <span class="text-faint">${formatBits(x.mask)}<//><//>`)}
   `;
 }
 
-function PeripheralsTab({ sigState }) {
+function Peripherals({ sigState }) {
   const list = getPeripherals(sigState.value);
   const isStopped = sigDebug.value?.status === "stopped";
   const manual = getMicro(sigState.value.micro ?? "")?.manual;
-  return html`<div class="flex-grow min-h-0 overflow-auto py-2">
-    ${manual && html`<div class="px-3 pb-2 text-xs text-neutral-400">
+  return html`<div class="flex-grow min-h-0 overflow-auto pb-2">
+    ${manual && html`<div class="px-3 pb-2 text-xs text-muted">
       Reference manual: <a
         href=${manual}
         target="_blank"
         rel="noreferrer"
-        class="text-teal-400 hover:underline"
+        class="text-link hover:underline"
       >${manual.match(/rm\d+/)[0].toUpperCase()}<//>
     <//>`}
-    ${!isStopped && html`<div class="px-3 pb-2 text-xs text-neutral-500">
+    ${!isStopped && html`<div class="px-3 pb-2 text-xs text-muted">
       ${list.length ? "Values are shown when the program is stopped"
         : sigState.value.micro ? "Build the project to see the peripherals"
         : "Select a board to see its peripherals"}
@@ -118,7 +101,6 @@ function PeripheralsTab({ sigState }) {
           isOpen=${isOpen}
           onclick=${() => togglePeripheral(sigState, name)}
           title="${name}, 0x${addr.toString(16)}"
-          classes="text-amber-100/75"
         >${name}<//>
         ${isOpen && getRegisters().map((x) => html`<${Register}
           sigState=${sigState}
@@ -130,21 +112,25 @@ function PeripheralsTab({ sigState }) {
   <//>`;
 }
 
+// Each section below the peripherals is a panel. A size is percent of what is left above
+// the panels that come after it, so by default these three get 20 percent each
 export function DebugPanel({ sigState }) {
-  const tab = sigState.value.tab ?? TABS[0];
-  return html`<div class="flex-grow min-h-0 flex flex-col">
-    <div class="flex-none flex bg-neutral-900" role="tablist">
-      ${TABS.map((name) => html`<button
-        type="button"
-        role="tab"
-        aria-selected=${name === tab}
-        class="px-4 py-2 ${name === tab
-          ? "bg-neutral-800" /* The same as the panel below */
-          : "text-neutral-500 hover:text-neutral-300"}"
-        onclick=${() => (sigState.value = { ...sigState.value, tab: name })}
-      >${name}<//>`)}
-    <//>
-    ${tab === "Debug" && html`<${DebugTab} sigState=${sigState} />`}
-    ${tab === "Peripherals" && html`<${PeripheralsTab} sigState=${sigState} />`}
+  const { stack = [], variables = [] } = sigDebug.value ?? {};
+  const section = (name, title, defaultSize, list, above) => html`<${SnapPanel}
+    sigState=${sigState}
+    name=${name}
+    side="bottom"
+    defaultSize=${defaultSize}
+    title=${title}
+    panel=${html`<${Rows} sigState=${sigState} list=${list} />`}
+  >${above}<//>`;
+  const peripherals = html`
+    <${PanelTitle}>Peripherals<//>
+    <${Peripherals} sigState=${sigState} />
+  `;
+  return html`<div class="flex-grow min-h-0 flex flex-col bg-panel">
+    ${section("breakpointsPanel", "Breakpoints", 20, listBreakpoints(sigState.value),
+      section("stackPanel", "Call stack", 25, stack,
+        section("variablesPanel", "Variables", 33, variables, peripherals)))}
   <//>`;
 }

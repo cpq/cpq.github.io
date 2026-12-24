@@ -10,21 +10,23 @@ export const Icon = ({ name, css, classes, ...rest}) => html`
 // Mark of a folder in a tree
 export const Caret = ({ isOpen }) => html`<${Icon}
   name="chevron-right"
-  classes="text-neutral-500 transition-transform ${isOpen ? "rotate-90" : ""}"
+  classes="text-muted transition-transform ${isOpen ? "rotate-90" : ""}"
   css="flex:none; width:12px; height:0.6rem; stroke-width:4px"
 />`;
 
 export const Input = ({ classes, ...rest }) => html`<input type="text" ...${rest}
-  class="input block outline outline-transparent text-slate-700 px-2 rounded h-6 disabled:bg-stone-400 ${classes}" />`;
+  class="input block bg-field ring-1 ring-inset ring-edge outline outline-transparent text-ink placeholder:text-muted
+    px-2 rounded h-6 disabled:text-muted ${classes}" />`;
 
 // Select arrow. The browser's own arrow sticks to the right edge and can't be moved
-const ARROW = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23334155' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E")`;
+const ARROW = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23cccccc' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E")`;
 
 // An option with an empty value is a placeholder, shown in gray
-const optionColor = (value) => (value ? "text-slate-700" : "text-slate-400");
+const optionColor = (value) => (value ? "text-ink" : "text-muted");
 
 export const Select = ({ classes, options, value, ...rest }) => html`<select ...${rest}
-class="select appearance-none bg-white outline outline-transparent ${optionColor(value)} pl-2 pr-7 rounded h-6 disabled:bg-stone-400 ${classes}"
+class="select appearance-none bg-field ring-1 ring-inset ring-edge outline outline-transparent ${optionColor(value)}
+  pl-2 pr-7 rounded h-6 disabled:text-muted ${classes}"
 style=${`background-image:${ARROW}; background-repeat:no-repeat; background-position:right 8px center; background-size:12px`}>
   ${options.map(x => Array.isArray(x) ? h('option', { value: x[0], selected: x[0] == value, class: optionColor(x[0]) }, x[1]) : x)}
 <//>`;
@@ -54,8 +56,8 @@ export const Tooltip = ({ text, align = "center", children }) => html`<span clas
   <//>
 <//>`;
 
-const TEAL = `enabled:text-teal-300 enabled:bg-teal-500/15 enabled:ring-teal-500/75
-  enabled:hover:text-teal-100 enabled:hover:bg-teal-500/30 enabled:hover:ring-teal-400`;
+const BLUE = `enabled:text-link enabled:bg-accent/15 enabled:ring-accent
+  enabled:hover:text-white enabled:hover:bg-accent/40 enabled:hover:ring-link`;
 const RED = `enabled:text-red-300 enabled:bg-red-500/15 enabled:ring-red-500/75
   enabled:hover:text-red-100 enabled:hover:bg-red-500/30 enabled:hover:ring-red-400`;
 
@@ -70,10 +72,10 @@ export function Button({title, onclick, disabled, ref, classes, icon, isRed, ...
       res.finally(() => sigSpin.value = false);
     }
   };
-  const styles = `ring-1 ring-inset ${isRed ? RED : TEAL}
+  const styles = `ring-1 ring-inset ${isRed ? RED : BLUE}
     enabled:active:scale-95 hover:transition
-    focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400
-    disabled:text-neutral-500 disabled:ring-neutral-600`;
+    focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link
+    disabled:text-neutral-500 disabled:ring-edge`;
   return html`
 <button type="button"
   class="relative inline-flex justify-center items-center h-6 rounded px-2.5 font-semibold ${styles} ${classes ?? ''}"
@@ -83,7 +85,7 @@ export function Button({title, onclick, disabled, ref, classes, icon, isRed, ...
       aria-hidden="true"
       class="absolute inset-0 flex items-center justify-center"
     >
-      <span class="h-3 w-3 rounded-full border-2 border-teal-300/30 border-t-teal-300 animate-spin"><//>
+      <span class="h-3 w-3 rounded-full border-2 border-link/30 border-t-link animate-spin"><//>
     <//>
   ` : null}
   <span class="inline-flex items-center gap-2 ${sigSpin.value ? 'opacity-0' : ''}">

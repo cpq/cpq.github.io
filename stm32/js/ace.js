@@ -48,7 +48,7 @@ export function Ace({code, name, readonly = true, onchange, highlightLine, isHid
         showInvisibles: false,
         highlightActiveLine: false,
         highlightGutterLine: false,
-        theme: 'ace/theme/github_dark',
+        theme: 'ace/theme/vscode_dark',
         enableLiveAutocompletion: [makeCompleter(ref)],
         liveAutocompletionThreshold: 2,
         //enableEmmet: true,

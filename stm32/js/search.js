@@ -114,25 +114,25 @@ export function Search({ sigState }) {
       onBlur=${() => (sigIsOpen.value = false)}
     />
     ${!isOpen && html`<kbd
-      class="absolute right-1.5 top-1/2 -translate-y-1/2 px-1.5 rounded-sm border border-slate-400
-        bg-slate-100 text-xs text-slate-500 pointer-events-none"
+      class="absolute right-1.5 top-1/2 -translate-y-1/2 px-1.5 rounded-sm border border-edge
+        bg-bar text-xs text-muted pointer-events-none"
     >Ctrl-F<//>`}
     ${isOpen && results && html`<div
       class="absolute left-0 top-full mt-1 z-[100] w-[44rem] max-w-[60vw] max-h-96 overflow-auto
-        rounded-sm bg-white text-black shadow-lg"
+        rounded-sm bg-panel ring-1 ring-edge shadow-lg"
       onmousedown=${(ev) => ev.preventDefault() /* Keep focus in the field */}
     >
       ${results.map(({ path, row, line }, i) => html`<div
-        class="flex gap-3 px-2 py-0.5 cursor-pointer hover:bg-gray-100
-          ${i === sigSelected.value ? "active bg-gray-200" : ""}"
+        class="flex gap-3 px-2 py-0.5 cursor-pointer hover:bg-hover
+          ${i === sigSelected.value ? "active bg-selected" : ""}"
         title="${path}:${row + 1}"
         onclick=${() => onselect(results[i])}
       >
-        <span class="shrink-0 text-teal-700">${path.split("/").pop()}:${row + 1}<//>
+        <span class="shrink-0 text-link">${path.split("/").pop()}:${row + 1}<//>
         <span class="truncate font-mono text-xs leading-5">${line}<//>
       <//>`)}
-      ${!results.length && html`<div class="px-2 py-0.5 text-gray-500">No matches<//>`}
-      ${results.length >= MAX_RESULTS && html`<div class="px-2 py-0.5 text-gray-500">
+      ${!results.length && html`<div class="px-2 py-0.5 text-muted">No matches<//>`}
+      ${results.length >= MAX_RESULTS && html`<div class="px-2 py-0.5 text-muted">
         Only the first ${MAX_RESULTS} matches are shown
       <//>`}
     <//>`}

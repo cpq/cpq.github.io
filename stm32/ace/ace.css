@@ -1,8 +1,21 @@
+/* https://github.com/JetBrains/JetBrainsMono */
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../fonts/JetBrainsMono-Regular.woff2") format("woff2");
+  font-display: swap;
+}
+
 .ace-container {
   height:100%;
   width:100%;
   overflow:auto;
-  font-size: 14px;
+  font-size: 13px;
+  font-family: "JetBrains Mono", Menlo, monospace;
+}
+
+/* Show != and -> as they are typed */
+.ace-container .ace_text-layer .ace_line {
+  font-variant-ligatures: none;
 }
 
 .ace-container .ace_gutter {
