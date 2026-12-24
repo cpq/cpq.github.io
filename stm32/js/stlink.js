@@ -31,11 +31,37 @@ async function checkStatus(dev, what, addr) {
   }
 }
 
-// Set the speed of the debug wires to 1.8 MHz. After a USB reset, ST-LINK/V2 uses a
+// Return the firmware version of the probe. If a page was closed in the middle of a
+// request, the probe does not take commands until its old answer is read, or it takes
+// this command as the data it was waiting for. Therefore read the old answer, or repeat
+// the command. Chrome on macOS does not really reset USB devices, so that does not help
+async function getVersion(dev) {
+  const command = new Uint8Array(16);
+  command[0] = 0xf1;
+  const end = Date.now() + 3000;
+  let sending = null, reading = null; // Transfers in progress
+  let isTaken = false; // The probe has received the command
+  while (Date.now() < end) {
+    sending ??= dev.transferOut(outEndpoint(dev), command).then(() => (isTaken = true));
+    reading ??= dev.transferIn(1, 64);
+    const timeout = new Promise((resolve) => setTimeout(resolve, 300));
+    const response = await Promise.race([reading, sending.then(() => timeout), timeout]);
+    if (response?.data.byteLength === 6) return response.data.getUint16(0);
+    if (response) {
+      reading = null; // Old answer, they have other sizes
+    } else if (isTaken) {
+      sending = null;
+      isTaken = false;
+    }
+  }
+  throw new Error("ST-LINK does not respond, unplug it and plug it back in");
+}
+
+// Set the speed of the debug wires to 1.8 MHz. After power on, ST-LINK/V2 uses a
 // higher one, and Nucleo-L432KC gives wrong answers then. V3 has another command for
 // that, and firmware older than V2J22 has none
 async function setSpeed(dev) {
-  const version = (await request(dev, [0xf1], 6)).getUint16(0);
+  const version = await getVersion(dev);
   if (version >>> 12 === 2 && ((version >>> 6) & 63) >= 22) {
     await request(dev, [0xf2, 0x43, 1, 0], 2);
   }

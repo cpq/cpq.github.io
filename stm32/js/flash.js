@@ -58,6 +58,7 @@ function f7Bank(offset, size, unit, first) {
 //   id: address of the device ID register
 //   key, status, control, clear: addresses of the flash registers
 //   busy, errors: masks for the status register
+//   empty: optional, mask for the status register. Set if flash was empty at power on
 //   clearErrors: value for the clear register
 //   lock, program, erase, start: values for the control register
 //   block: how many bytes to program at once
@@ -114,7 +115,7 @@ const CONTROLLERS = {
     id: 0xe0042000,
     key: 0x40022008, status: 0x40022010, control: 0x40022014, clear: 0x40022010,
     busy: bit(16), errors: 0xfa, clearErrors: 0xc3fb,
-    lock: bit(31), program: bit(0), erase: bit(1), start: bit(16),
+    lock: bit(31), program: bit(0), erase: bit(1), start: bit(16), empty: bit(17),
     block: 8,
     sectors: async (mcu, m, size) => {
       const count = size / 0x800;
@@ -224,6 +225,9 @@ async function program(mcu, c, m, bin, log) {
     if (c.block > 4 || i % 4096 === 0) await waitReady(mcu, c);
   }
   await waitReady(mcu, c);
+  // If flash was empty at power on, the MCU starts its bootloader after every reset, not
+  // the firmware. Writing 1 toggles that flag
+  if (c.empty && (await mcu.read32(c.status)) & c.empty) await mcu.write32(c.status, c.empty);
   await mcu.write32(c.control, c.lock);
 
   log("Verifying");
