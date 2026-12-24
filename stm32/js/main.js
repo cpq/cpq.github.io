@@ -39,6 +39,7 @@ function Intro() {
         <li>build firmware<//>
         <li>flash it to the board<//>
         <li>see the serial logs<//>
+        <li>debug it live: breakpoints, variables and peripherals<//>
       <//>
     <//>
   <//>`;
