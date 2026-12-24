@@ -1,13 +1,14 @@
 'use strict';
 import {useRef, useEffect, useLayoutEffect, html} from  './bundle.js';
 
-export function Ace({code, name, readonly = true, onchange, highlightLine, isHidden, showGutter = false, moveToOffset}) {
+export function Ace({code, name, readonly = true, onchange, highlightLine, isHidden, showGutter = false, moveToOffset, breakpoints, onbreakpoint}) {
   const ref = useRef();
 
   // Layout effects run before the next key press. Otherwise, when the user opens
   // another file and types, the text of the old file could go to the new one
   useLayoutEffect(function() {
     ref.onchange = onchange;
+    ref.onbreakpoint = onbreakpoint;
   });
 
   useLayoutEffect(function() {
@@ -31,6 +32,7 @@ export function Ace({code, name, readonly = true, onchange, highlightLine, isHid
         //enableEmmet: true,
         tabSize: 2,
         printMargin: false,
+        showFoldWidgets: false,
         showGutter,
       });
       if (readonly) ref.ace.setReadOnly(readonly);
@@ -38,8 +40,15 @@ export function Ace({code, name, readonly = true, onchange, highlightLine, isHid
       ref.ace.session.on('change', function(a, b) {
         if (ref.ignorechange == false) {
           const lineNumber = a.start.row;
-          ref.onchange && ref.onchange(ref.ace.getValue(), lineNumber);
+          ref.onchange && ref.onchange(ref.ace.getValue(), lineNumber, a);
         }
+      });
+      // Click on the left margin sets or removes a breakpoint, instead of selecting the line
+      ref.ace.on('guttermousedown', function(ev) {
+        const isLine = ev.domEvent.target.closest?.('.ace_gutter-cell');
+        if (!isLine || ev.getButton() !== 0 || !ref.onbreakpoint) return;
+        ev.stop();
+        ref.onbreakpoint(ev.getDocumentPosition().row + 1);
       });
     }
     if (!window.require) window.require = function() {};
@@ -71,7 +80,17 @@ export function Ace({code, name, readonly = true, onchange, highlightLine, isHid
       );
       ref.ace.scrollToLine(highlightLine, true, true, () => {});
     }
-  }, [highlightLine]);
+  }, [highlightLine, name]);
+
+  // Breakpoints are line numbers, they start from 1
+  useLayoutEffect(function() {
+    ref.ace?.session.setBreakpoints((breakpoints ?? []).map((line) => line - 1));
+  }, [name, code, breakpoints]);
+
+  useLayoutEffect(function() {
+    ref.ace?.setOption('showGutter', showGutter);
+    ref.current?.classList.toggle('has-breakpoints', !!onbreakpoint);
+  }, [showGutter, !!onbreakpoint]);
 
   // Show the text, unless it is what the user has just typed. Setting the session
   // value clears the undo history, so that undo can't bring back another file

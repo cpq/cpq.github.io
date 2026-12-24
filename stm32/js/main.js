@@ -9,6 +9,9 @@ import { hexDump } from "./hex.js";
 import { Sidebar } from "./sidebar.js";
 import { Ace} from "./ace.js";
 import { SnapPanel } from "./panel.js";
+import { DebugPanel } from "./debugpanel.js";
+import { sigDebug, toggleBreakpoint } from "./debug.js";
+import { shiftLines } from "./lines.js";
 import { ConnectButton } from "./serial.js";
 import { addEntries, appendLog } from "./log.js";
 
@@ -48,11 +51,18 @@ function Editor({sigState}) {
   const isBinary = typeof data !== 'string';
   const text = useMemo(() => isBinary ? hexDump(data) : data, [data]);
   // CMSIS is not a part of the project, it is downloaded for every build
-  const isEditable = file in files && !isBinary && !file.startsWith("cmsis_");
-  const onchange = (text) => {
+  // While debugging, line numbers must match the running firmware
+  const debug = sigDebug.value;
+  const stop = debug?.stack?.[0]; // Where the firmware is stopped
+  const isEditable = file in files && !isBinary && !file.startsWith("cmsis_") && !debug;
+  const isSource = !isBinary && /\.[chsS]$/.test(file); // Can have breakpoints
+  const breakpoints = sigState.value.breakpoints?.[file];
+  const onchange = (text, lineNumber, delta) => {
     const changed = { ...sigState.value.files, [file]: text };
+    const all = sigState.value.breakpoints ?? {};
+    const moved = { ...all, [file]: shiftLines(all[file] ?? [], delta) };
     // isEdited: changed since the project was created, isStale: since the last build
-    sigState.value = { ...sigState.value, files: changed, isEdited: true, isStale: true };
+    sigState.value = { ...sigState.value, files: changed, breakpoints: moved, isEdited: true, isStale: true };
   };
 
   // The open file can be missing, for example a built one after a page refresh.
@@ -76,7 +86,10 @@ function Editor({sigState}) {
     name=${file}
     readonly=${!isEditable}
     onchange=${onchange}
-    showGutter=${false}
+    showGutter=${!isBinary}
+    breakpoints=${isSource ? breakpoints : null}
+    onbreakpoint=${isSource ? (line) => toggleBreakpoint(sigState, file, line) : null}
+    highlightLine=${stop?.path === file ? stop.line - 1 : null}
     moveToOffset=${moveTo?.path === file ? moveTo : null}
   />
 <//>`;
@@ -156,12 +169,20 @@ function App() {
     >
       <${SnapPanel}
         sigState=${sigState}
-        name="console"
-        side="bottom"
-        defaultSize=${20}
-        panel=${h(Console, { sigState })}
+        name="debugger"
+        side="right"
+        defaultSize=${22}
+        panel=${h(DebugPanel, { sigState })}
       >
-        <${Editor} sigState=${sigState} />
+        <${SnapPanel}
+          sigState=${sigState}
+          name="console"
+          side="bottom"
+          defaultSize=${20}
+          panel=${h(Console, { sigState })}
+        >
+          <${Editor} sigState=${sigState} />
+        <//>
       <//>
     <//>
   <//>`;

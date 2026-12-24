@@ -1,13 +1,16 @@
 // Web worker that builds the firmware: runs the project's Makefile with clang
 // and lld compiled to WebAssembly.
 //
-// Page -> worker: { path: contents }, all project files
+// Page -> worker: { files }, all project files { path: contents }, or
+//                 { elf }, a request for debug info of the built firmware
 // Worker -> page: { log }, a line for the console, any number of times, then
-//                 { files }, built files { path: Uint8Array }, or { error }
+//                 { files }, built files { path: Uint8Array }, or
+//                 { lines, frames, variables }, debug info, see lines.js, or { error }
 //
 // ../clang/ is https://www.npmjs.com/package/@silinx/clang-arm version 22.1.0-6,
 // with its .wasm and .tar files gzipped
 
+import { parseFrames, parseLines, parseVariables } from "./lines.js";
 import { make } from "./make.js";
 
 const CLANG = new URL("../clang/", import.meta.url).href;
@@ -187,8 +190,30 @@ async function run([command, ...args], files) {
   throw new Error(`${name}: command not found`);
 }
 
-globalThis.onmessage = async ({ data: files }) => {
+// Return the output of a compiler tool for the firmware
+async function inspect(tool, args, elf) {
+  const { commands } = await loadCompiler();
+  const decoder = new TextDecoder();
+  let text = "";
+  const stdout = (bytes) => {
+    if (bytes) text += decoder.decode(bytes, { stream: true });
+  };
+  const files = { "firmware.elf": elf };
+  await commands[tool]([...args, "firmware.elf"], files, { stdout, fetchProgress: () => {} });
+  return text;
+}
+
+// Return debug info of the firmware
+async function getDebugInfo(elf) {
+  const lines = parseLines(await inspect("objdump", ["-d", "-l", "--no-show-raw-insn"], elf));
+  const frames = parseFrames(await inspect("objdump", ["--dwarf=frames"], elf));
+  const variables = parseVariables(await inspect("nm", ["-S", "-l"], elf));
+  return { lines, frames, variables };
+}
+
+globalThis.onmessage = async ({ data: { files, elf } }) => {
   try {
+    if (elf) return postMessage(await getDebugInfo(elf));
     await make({
       makefile: files.Makefile,
       files,

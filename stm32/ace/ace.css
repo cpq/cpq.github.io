@@ -7,7 +7,35 @@
 
 .ace-container .ace_gutter {
   background: transparent;
-  border-right: 1px solid #666;
+}
+
+/* Breakpoints: a red dot to the left of the line number */
+.ace-container .ace_gutter-cell {
+  padding-left: 24px;
+  padding-right: 12px;
+}
+
+.has-breakpoints .ace_gutter-cell {
+  cursor: pointer;
+}
+
+.has-breakpoints .ace_gutter-cell::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+}
+
+.has-breakpoints .ace_gutter-cell:hover::before {
+  background: rgba(229, 20, 0, 0.4);
+}
+
+.has-breakpoints .ace_gutter-cell.ace_breakpoint::before {
+  background: #e51400;
 }
 
 .ace_editor:has(.ace_text-input[readonly]) {

@@ -1,0 +1,77 @@
+// Builds the project in a web worker, see clang.js
+
+import { mountCmsis } from "./cmsis.js";
+import { appendLog } from "./log.js";
+
+let worker = null; // Build worker, started on the first request
+
+// Send a request to the worker, return its response
+function request(message, log = () => {}) {
+  worker ??= new Worker(new URL("./clang.js", import.meta.url), { type: "module" });
+  return new Promise((resolve, reject) => {
+    worker.onmessage = ({ data }) => {
+      if (data.log) log(data.log);
+      else if (data.error !== undefined) reject(new Error(data.error));
+      else resolve(data);
+    };
+    worker.onerror = (ev) => {
+      worker = null; // Start a new one next time
+      reject(new Error(ev.message || "failed to start the build worker"));
+    };
+    worker.postMessage(message);
+  });
+}
+
+// Return debug info of the built firmware.elf: { lines, frames, variables }, see lines.js
+export const getDebugInfo = (elf) => request({ elf });
+
+let building = null; // Promise of the build in progress
+
+// Return true if firmware is built, and no files have changed after that
+export const isBuilt = (state) => !!state.files?.["firmware.bin"] && !state.isStale;
+
+// Print an error and make sure the console is visible
+export function showError(sigState, text) {
+  appendLog(sigState, text);
+  sigState.value = {
+    ...sigState.value,
+    console: { ...(sigState.value.console ?? {}), open: true },
+  };
+}
+
+// Build the project. Return firmware, or null on error
+async function build(sigState) {
+  const { micro, board } = sigState.value;
+  const log = (line) => appendLog(sigState, line);
+  const isSame = () => sigState.value.micro === micro && sigState.value.board === board;
+
+  try {
+    log(`Preparing CMSIS for ${micro}`);
+    const cmsis = await mountCmsis(micro, board, { log });
+    if (!isSame()) return null;
+    const files = { ...(sigState.value.files ?? {}), ...cmsis };
+    for (const name in files) if (name.startsWith("firmware.")) delete files[name];
+    // Changes made from now on are not in this build, they set isStale again
+    sigState.value = { ...sigState.value, files, isStale: false };
+    const { files: built } = await request({ files }, log);
+    if (!isSame()) return null;
+    sigState.value = {
+      ...sigState.value,
+      files: { ...(sigState.value.files ?? {}), ...built },
+    };
+    for (const name in built) log(`${name}: ${built[name].length} bytes`);
+    log("Build done");
+    return built["firmware.bin"];
+  } catch (err) {
+    if (isSame()) showError(sigState, `Build failed: ${err.message}`);
+    return null;
+  }
+}
+
+// Build the project if it has changed. Return firmware, or null on error
+export async function buildProject(sigState) {
+  while (building) await building; // Build and flash buttons can be pressed together
+  if (isBuilt(sigState.value)) return sigState.value.files["firmware.bin"];
+  building = build(sigState).finally(() => (building = null));
+  return building;
+}

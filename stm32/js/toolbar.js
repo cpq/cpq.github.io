@@ -1,12 +1,14 @@
 import { h, html, render, useEffect, useRef, useSignal } from "./bundle.js";
 import { Select, Button, Input, Tooltip } from "./controls.js";
 import { flashFirmware } from "./flash.js";
+import { buildProject, isBuilt, showError } from "./build.js";
 import { mountCmsis } from "./cmsis.js";
+import { sigDebug } from "./debug.js";
 import { Boards, generateProjectFiles, getMicroList } from "./micro.js";
 import { AutoComplete } from "./autocompl.js";
 import { appendLog } from "./log.js";
 import { Search } from "./search.js";
-import { allowProbePort, closeProbePort, connectProbePort } from "./serial.js";
+import { getPortOptions } from "./serial.js";
 
 const MCU_LIST = getMicroList();
 
@@ -18,30 +20,6 @@ export function download(blob, name) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
-
-let worker = null; // Build worker, started on the first build
-
-// Build firmware from the given files. Return built files, { path: contents }
-function buildFirmware(files, log) {
-  worker ??= new Worker(new URL("./clang.js", import.meta.url), { type: "module" });
-  return new Promise((resolve, reject) => {
-    worker.onmessage = ({ data }) => {
-      if (data.log) log(data.log);
-      if (data.error !== undefined) reject(new Error(data.error));
-      if (data.files) resolve(data.files);
-    };
-    worker.onerror = (ev) => {
-      worker = null; // Start a new one next time
-      reject(new Error(ev.message || "failed to start the build worker"));
-    };
-    worker.postMessage(files);
-  });
-}
-
-let building = null; // Promise of the build in progress
-
-// Return true if firmware is built, and no files have changed after that
-const isBuilt = (state) => !!state.files?.["firmware.bin"] && !state.isStale;
 
 // Board and MCU selectors. Changing either one regenerates project files
 function ProjectSettings({ sigState }) {
@@ -109,6 +87,7 @@ function ProjectSettings({ sigState }) {
         classes="w-36"
         onchange=${onboard}
         value=${sigState.value.board}
+        disabled=${!!sigDebug.value}
       />
     <//>
     <div class="flex gap-2 items-center">
@@ -118,7 +97,7 @@ function ProjectSettings({ sigState }) {
         placeholder="stm32f756zg"
         value=${sigState.value.micro}
         oninput=${onmicro}
-        disabled=${sigState.value.board != "custom"}
+        disabled=${sigState.value.board != "custom" || !!sigDebug.value}
       />
     <//>
   <//>`;
@@ -127,6 +106,7 @@ function ProjectSettings({ sigState }) {
 export function Toolbar({ sigState }) {
   const files = Object.keys(sigState.value.files || {});
   const isUpToDate = isBuilt(sigState.value);
+  const isDebugging = !!sigDebug.value; // Debugger uses the probe and the firmware
 
   const ondownload = () => {
     const zip = new JSZip();
@@ -136,59 +116,13 @@ export function Toolbar({ sigState }) {
       .catch((err) => appendLog(sigState, `Download error: ${err.message}`));
   };
 
-  // Print an error and make sure the console is visible
-  const showError = (text) => {
-    appendLog(sigState, text);
-    sigState.value = {
-      ...sigState.value,
-      console: { ...(sigState.value.console ?? {}), open: true },
-    };
-  };
+  const onbuild = () => buildProject(sigState);
 
-  // Build the project. Return firmware, or null on error
-  const build = async () => {
-    const { micro, board } = sigState.value;
+  const onflash = () => {
     const log = (line) => appendLog(sigState, line);
-    const isSame = () => sigState.value.micro === micro && sigState.value.board === board;
-
-    try {
-      log(`Preparing CMSIS for ${micro}`);
-      const cmsis = await mountCmsis(micro, board, { log });
-      if (!isSame()) return null;
-      const files = { ...(sigState.value.files ?? {}), ...cmsis };
-      for (const name in files) if (name.startsWith("firmware.")) delete files[name];
-      // Changes made from now on are not in this build, they set isStale again
-      sigState.value = { ...sigState.value, files, isStale: false };
-      const built = await buildFirmware(files, log);
-      if (!isSame()) return null;
-      sigState.value = {
-        ...sigState.value,
-        files: { ...(sigState.value.files ?? {}), ...built },
-      };
-      for (const name in built) log(`${name}: ${built[name].length} bytes`);
-      log("Build done");
-      return built["firmware.bin"];
-    } catch (err) {
-      if (isSame()) showError(`Build failed: ${err.message}`);
-      return null;
-    }
+    return flashFirmware(onbuild, sigState.value.micro, log, getPortOptions(sigState))
+      .catch((err) => showError(sigState, `Flash failed: ${err.message}`));
   };
-
-  // Build the project if it has changed. Return firmware, or null on error
-  const onbuild = async () => {
-    while (building) await building; // Build and flash buttons can be pressed together
-    if (isBuilt(sigState.value)) return sigState.value.files["firmware.bin"];
-    building = build().finally(() => (building = null));
-    return building;
-  };
-
-  // Serial console gets connected before the firmware starts, to show all its output
-  const onflash = () =>
-    flashFirmware(onbuild, sigState.value.micro, (line) => appendLog(sigState, line), {
-      onselect: (dev) => allowProbePort(sigState, dev),
-      onopen: (dev) => closeProbePort(sigState, dev),
-      onstart: (dev) => connectProbePort(sigState, dev),
-    }).catch((err) => showError(`Flash failed: ${err.message}`));
 
   return html` <div class="flex items-center pl-2 pr-4 py-2 border-b gap-4">
     <div class="flex items-center gap-2">
@@ -198,7 +132,7 @@ export function Toolbar({ sigState }) {
           icon="hammer"
           classes="h-6"
           aria-label="Build firmware"
-          disabled=${!files.length || isUpToDate}
+          disabled=${!files.length || isUpToDate || isDebugging}
           onclick=${onbuild}
         />
       <//>
@@ -207,7 +141,7 @@ export function Toolbar({ sigState }) {
           icon="lightning"
           classes="h-6"
           aria-label="Flash firmware"
-          disabled=${!files.length}
+          disabled=${!files.length || isDebugging}
           onclick=${onflash}
         />
       <//>

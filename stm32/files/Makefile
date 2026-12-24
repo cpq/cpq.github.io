@@ -5,8 +5,9 @@ CLANG ?= /opt/homebrew/opt/llvm/bin/clang
 OBJCOPY ?= /opt/homebrew/opt/llvm/bin/llvm-objcopy
 
 CFLAGS  = -W -Wall -Wextra -Wundef -Wshadow -Wdouble-promotion
+CFLAGS += -g3 -Og -fno-inline  # Debug flags. Use -Os for production
 CFLAGS += -Wformat-truncation -fno-common -Wconversion -Wno-sign-conversion
-CFLAGS += -g3 -Os -ffunction-sections -fdata-sections
+CFLAGS += -ffunction-sections -fdata-sections
 CFLAGS += -I. -Icmsis_core/CMSIS/Core/Include -Icmsis_${MCU_SERIES}/Include
 CFLAGS += ${MCU_CFLAGS} $(LIBC_CFLAGS) $(CFLAGS_EXTRA)
 LDFLAGS ?= -Tlink.ld -fuse-ld=lld -nostdlib -Wl,--gc-sections $(LIBC_LDFLAGS)

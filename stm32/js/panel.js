@@ -4,12 +4,14 @@ import { html, useRef, useSignal } from "./bundle.js";
 const ARROWS = {
   bottom: ["6 9 12 15 18 9", "6 15 12 9 18 15"],
   left: ["15 6 9 12 15 18", "9 6 15 12 9 18"],
+  right: ["9 6 15 12 9 18", "15 6 9 12 15 18"],
 };
 
 // Keep panel size between 10 and 90 percent
 const clamp = (v) => Math.min(90, Math.max(10, v));
 
-// Main area (children) plus a panel at the given side: "bottom" or "left".
+// Main area (children) plus a panel at the given side: "bottom", "left"
+// or "right".
 // Drag the line between them to resize the panel, click the button on the line
 // to snap it shut or open. defaultSize is percent of the whole area.
 // Panel layout { size, open } is stored in sigState.value[name]
@@ -19,7 +21,8 @@ export function SnapPanel({ sigState, name, side, defaultSize, panel, children }
 
   const { size: savedSize = defaultSize, open = true } = sigState.value[name] ?? {};
   const size = sigSize.value ?? savedSize;
-  const isLeft = side === "left";
+  const isBottom = side === "bottom";
+  const direction = { bottom: "flex-col", left: "flex-row-reverse", right: "flex-row" }[side];
 
   const save = (changes) => {
     const layout = { size: savedSize, open, ...changes };
@@ -33,9 +36,11 @@ export function SnapPanel({ sigState, name, side, defaultSize, panel, children }
   const onmove = (ev) => {
     if (!ev.currentTarget.hasPointerCapture(ev.pointerId)) return;
     const rect = root.current.getBoundingClientRect();
-    const part = isLeft
-      ? (ev.clientX - rect.left) / rect.width
-      : (rect.bottom - ev.clientY) / rect.height;
+    const part = {
+      bottom: (rect.bottom - ev.clientY) / rect.height,
+      left: (ev.clientX - rect.left) / rect.width,
+      right: (rect.right - ev.clientX) / rect.width,
+    }[side];
     sigSize.value = clamp(part * 100);
   };
   const onup = () => {
@@ -45,13 +50,13 @@ export function SnapPanel({ sigState, name, side, defaultSize, panel, children }
 
   return html` <div
     ref=${root}
-    class="isolate flex-grow min-w-0 min-h-0 flex ${isLeft ? "flex-row-reverse" : "flex-col"}"
+    class="isolate flex-grow min-w-0 min-h-0 flex ${direction}"
   >
     <div class="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-col">${children}<//>
     <div
-      class="relative z-20 flex-none select-none touch-none ${isLeft ? "border-l" : "border-t"}
+      class="group relative z-20 flex-none select-none touch-none ${isBottom ? "border-t" : "border-l"}
         ${open ? "hover:border-teal-500" : ""}
-        ${open ? (isLeft ? "cursor-col-resize" : "cursor-row-resize") : ""}
+        ${open ? (isBottom ? "cursor-row-resize" : "cursor-col-resize") : ""}
         ${sigSize.value === null ? "" : "border-teal-500"}"
       onpointerdown=${ondown}
       onpointermove=${onmove}
@@ -60,17 +65,19 @@ export function SnapPanel({ sigState, name, side, defaultSize, panel, children }
       ondblclick=${() => open && save({ size: defaultSize })}
     >
       <div
-        class="absolute ${isLeft ? "inset-y-0 -left-1 w-2" : "inset-x-0 -top-1 h-2"} ${open ? "" : "hidden"}"
+        class="absolute ${isBottom ? "inset-x-0 -top-1 h-2" : "inset-y-0 -left-1 w-2"} ${open ? "" : "hidden"}"
       />
       <button
         type="button"
         title=${open ? "Hide panel" : "Show panel"}
         class="absolute flex items-center justify-center cursor-pointer
           rounded border border-neutral-600 bg-[#303030] text-neutral-400
-          hover:border-teal-500 hover:bg-[#3a3a3a] hover:text-neutral-200
-          ${isLeft
-          ? `top-1/2 -translate-y-1/2 w-[15px] h-12 left-0 ${open ? "-translate-x-1/2" : ""}`
-          : `left-1/2 -translate-x-1/2 w-12 h-[15px] ${open ? "top-0 -translate-y-1/2" : "bottom-0"}`}"
+          group-hover:border-teal-500 group-hover:bg-[#3a3a3a] group-hover:text-neutral-200
+          ${sigSize.value === null ? "" : "!border-teal-500"}
+          ${isBottom
+          ? `left-1/2 -translate-x-1/2 w-12 h-[15px] ${open ? "top-0 -translate-y-1/2" : "bottom-0"}`
+          : `top-1/2 -translate-y-1/2 w-[15px] h-12
+             ${open ? "left-0 -translate-x-1/2" : side === "left" ? "left-0" : "right-0"}`}"
         onpointerdown=${stop}
         ondblclick=${stop}
         onclick=${() => save({ open: !open })}

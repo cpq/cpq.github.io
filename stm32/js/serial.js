@@ -125,7 +125,7 @@ async function findProbePort(dev) {
 
 // Make sure we can use the serial port of the debug probe. If the user has not
 // allowed that yet, ask. Browsers let us ask only shortly after a click
-export async function allowProbePort(sigState, dev) {
+async function allowProbePort(sigState, dev) {
   if (!navigator.serial || closePort || isDeclined || (await findProbePort(dev))) return;
   const filters = [{ usbVendorId: dev.vendorId, usbProductId: dev.productId }];
   await navigator.serial.requestPort({ filters }).catch((err) => {
@@ -136,15 +136,23 @@ export async function allowProbePort(sigState, dev) {
 
 // Disconnect the console, if it is connected to the serial port of the debug probe.
 // Flashing resets the probe, after that an open port does not receive anything
-export async function closeProbePort(sigState, dev) {
+async function closeProbePort(sigState, dev) {
   if (sigState.value.serial === `${dev.vendorId}:${dev.productId}`) await closePort?.();
 }
 
 // Connect the console to the serial port of the debug probe, if it is allowed
-export async function connectProbePort(sigState, dev) {
+async function connectProbePort(sigState, dev) {
   const port = await findProbePort(dev);
   if (port) await connect(sigState, port);
 }
+
+// Options for flashFirmware(), which let it use the serial port of the debug probe.
+// The console gets connected before the firmware starts, to show all its output
+export const getPortOptions = (sigState) => ({
+  onselect: (dev) => allowProbePort(sigState, dev),
+  onopen: (dev) => closeProbePort(sigState, dev),
+  onstart: (dev) => connectProbePort(sigState, dev),
+});
 
 // Connect / disconnect button. When connected, shows the device name. The ID of
 // the connected port is stored in sigState.value.serial, in order to reconnect

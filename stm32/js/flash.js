@@ -7,6 +7,7 @@ import { openStlink } from "./stlink.js";
 const FLASH_START = 0x8000000;
 const CPUID = 0xe000ed00, AIRCR = 0xe000ed0c;
 const DHCSR = 0xe000edf0, DEMCR = 0xe000edfc;
+const FP_CTRL = 0xe0002000; // Hardware breakpoints
 
 const bit = (n) => 2 ** n;
 const hex = (n) => `0x${n.toString(16)}`;
@@ -140,6 +141,8 @@ async function resetAndHalt(mcu) {
 // Reset the MCU and let it run
 async function resetAndRun(mcu) {
   await mcu.write32(DEMCR, 0);
+  // Turn off breakpoints: they stay on if the page was closed while debugging
+  await mcu.write32(FP_CTRL, 2).catch(() => {});
   await mcu.write32(AIRCR, 0x5fa0004).catch(() => {});
   await sleep(50);
   await mcu.write32(DHCSR, 0xa05f0000).catch(() => {});  // Disable debug
@@ -198,17 +201,24 @@ async function program(mcu, c, m, bin, log) {
   }
 }
 
+let isBusy = false; // The probe is in use: flashing, or debugging
+
 // Detect the connected debug probe and flash the firmware through it.
 // Must be called from a click handler, as the browser may ask to choose a device.
 // getFirmware() returns a promise of the firmware, null means do not flash. It is
 // called after the device is chosen, because browsers do not ask long after a click.
 // onselect(dev) is called when the probe is known. onopen(dev) is called just
 // before using it. onstart(dev) is called when the firmware is written, just
-// before it starts. If flashing has failed, it is called too
-export async function flashFirmware(getFirmware, micro, log, { onselect, onopen, onstart } = {}) {
+// before it starts. If flashing has failed, it is called too.
+// isDebug: do not start the firmware, leave the MCU halted at reset, and return
+// { mcu, close }: access to its memory, and a function that disconnects the probe
+export async function flashFirmware(
+  getFirmware, micro, log, { onselect, onopen, onstart, isDebug = false } = {},
+) {
   const m = getMicro(micro);
   const c = CONTROLLERS[m?.series];
   if (!c) throw new Error(`flashing ${micro} is not supported`);
+  if (isBusy) throw new Error("the debug probe is busy");
 
   const dev = await selectDevice();
   const probe = findProbe(dev);
@@ -219,7 +229,11 @@ export async function flashFirmware(getFirmware, micro, log, { onselect, onopen,
   if (bin === null) return;
   if (!bin) throw new Error("no firmware.bin");
   if (bin.length > m.flash * 1024) throw new Error(`firmware does not fit in ${m.flash} KB`);
+  if (isBusy) throw new Error("the debug probe is busy");
+  isBusy = true;
+  const close = () => dev.close().catch(() => {}).finally(() => (isBusy = false));
   let isStarted = false; // onstart() is called
+  let isKept = false; // The probe stays connected
   try {
     await onopen?.(dev);
     const mcu = await probe.open(dev, c.ap);
@@ -230,7 +244,9 @@ export async function flashFirmware(getFirmware, micro, log, { onselect, onopen,
     mcu.write32 = (addr, value) =>
       mcu.write(addr, new Uint8Array([value, value >>> 8, value >>> 16, value >>> 24]));
 
-    await resetAndHalt(mcu);
+    await resetAndHalt(mcu).catch((err) => {
+      throw new Error(`cannot access ${micro}. Is the right board selected? (${err.message})`);
+    });
     const cpuid = await mcu.read32(CPUID);
     const id = (await mcu.read32(c.id)) & 0xfff;
     const device = DEVICES[id];
@@ -241,10 +257,12 @@ export async function flashFirmware(getFirmware, micro, log, { onselect, onopen,
     await program(mcu, c, m, bin, log);
     isStarted = true;
     await onstart?.(dev);
-    await resetAndRun(mcu);
+    await (isDebug ? resetAndHalt(mcu) : resetAndRun(mcu));
     log(`Flashed ${bin.length} bytes`);
+    isKept = isDebug;
+    return isDebug ? { mcu, close } : undefined;
   } finally {
-    await dev.close().catch(() => {});
+    if (!isKept) await close();
     if (!isStarted) await onstart?.(dev);
   }
 }
