@@ -77,10 +77,10 @@ async function enterSwd(dev, iface, ap) {
 }
 
 // Connect to the MCU. Return an object that reads and writes its memory.
-// Address and size must be a multiple of 4
-export async function openJlink(dev, ap) {
+// Address and size must be a multiple of 4. isAttach: continue the work of another page
+export async function openJlink(dev, ap, isAttach) {
   await dev.open();
-  await dev.reset();
+  if (!isAttach) await dev.reset();
   if (dev.configuration === null) await dev.selectConfiguration(1);
   // Prefer interface with two or more endpoints
   let iface = 0;

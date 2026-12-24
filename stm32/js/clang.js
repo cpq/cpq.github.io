@@ -11,7 +11,7 @@
 // with its .wasm and .tar files gzipped
 
 import { parseFrames, parseLines, parseVariables } from "./lines.js";
-import { make } from "./make.js";
+import { MAKE_VARS, make } from "./make.js";
 
 const CLANG = new URL("../clang/", import.meta.url).href;
 
@@ -33,14 +33,6 @@ globalThis.fetch = async (url, options) => {
   return new Response(data, {
     headers: { "Content-Type": type, "Content-Length": data.byteLength },
   });
-};
-
-// Makefile variables: use this compiler and its C library, picolibc
-const MAKE_VARS = {
-  CLANG: "clang",
-  OBJCOPY: "llvm-objcopy",
-  LIBC_CFLAGS: "",
-  LIBC_LDFLAGS: "-lc -lclang_rt.builtins",
 };
 
 // Library for Cortex-M4 and M7 with FPU. Cortex-M33 with FPU and DSP runs the

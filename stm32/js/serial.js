@@ -157,6 +157,7 @@ export const getPortOptions = (sigState) => ({
 // Connect / disconnect button. When connected, shows the device name. The ID of
 // the connected port is stored in sigState.value.serial, in order to reconnect
 // when the page is refreshed, or when the board is plugged back
+// It is joined with the button on the left, like in ButtonSet
 export function ConnectButton({ sigState }) {
   const { serial } = navigator;
   const log = (text) => appendLog(sigState, text);
@@ -194,7 +195,7 @@ export function ConnectButton({ sigState }) {
     <${Button}
       icon="plug"
       title=${sigDevice.value}
-      classes="text-xs"
+      classes="text-xs rounded-l-none -ml-px focus-visible:z-10"
       aria-label=${title}
       onclick=${onclick}
     />

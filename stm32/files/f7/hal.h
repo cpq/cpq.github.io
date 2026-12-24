@@ -12,11 +12,28 @@
 #include <stdio.h>
 #include <string.h>
 
+#if __has_include("mongoose_config.h")
+#include "mongoose_config.h"  // Can override settings below, e.g. HAL_ETH_PINS
+#endif
+
 #define BIT(x) (1UL << (x))
 #define CLRSET(reg, clear, set) ((reg) = ((reg) & ~(clear)) | (set))
 #define PIN(bank, num) ((((bank) - 'A') << 8) | (num))
 #define PINNO(pin) (pin & 255)
 #define PINBANK(pin) (pin >> 8)
+
+#ifndef HAL_ETH_PINS
+#define HAL_ETH_PINS  \
+  PIN('A', 1), /* ETH_REF_CLK */ \
+  PIN('A', 2), /* ETH_MDIO */ \
+  PIN('A', 7), /* ETH_CRS_DV */ \
+  PIN('B', 13), /* ETH_TXD1 */ \
+  PIN('C', 1), /* ETH_MDC */ \
+  PIN('C', 4), /* ETH_RXD0 */ \
+  PIN('C', 5), /* ETH_RXD1 */ \
+  PIN('G', 11), /* ETH_TX_EN */ \
+  PIN('G', 13) /* ETH_TXD0 */
+#endif
 
 extern bool hal_timer_expired(volatile uint64_t *t, uint64_t prd, uint64_t now);
 extern uint64_t hal_get_tick(void);
@@ -129,22 +146,22 @@ static inline uint32_t hal_rng_read(void) {
   return RNG->DR;
 }
 
-// // Hw pull-ups on PHY RXD0,1,DV to enable autonegotiation
-// static inline void hal_ethernet_init(void) {
-//   // Initialise Ethernet. Enable MAC GPIO pins, see
-//   // https://www.farnell.com/datasheets/2014265.pdf section 6.10
-//   uint16_t pins[] = {PIN('A', 1),  PIN('A', 2),  PIN('A', 7),
-//                      PIN('B', 13), PIN('C', 1),  PIN('C', 4),
-//                      PIN('C', 5),  PIN('G', 11), PIN('G', 13)};
-//   for (size_t i = 0; i < sizeof(pins) / sizeof(pins[0]); i++) {
-//     hal_gpio_init(pins[i], HAL_GPIO_MODE_AF, HAL_GPIO_OTYPE_PUSH_PULL, HAL_GPIO_SPEED_INSANE,
-//               HAL_GPIO_PULL_NONE, 11);  // 11 is the Ethernet function
-//   }
-//   NVIC_EnableIRQ(ETH_IRQn);                // Setup Ethernet IRQ handler
-//   SYSCFG->PMC |= SYSCFG_PMC_MII_RMII_SEL;  // Use RMII. Goes first!
-//   RCC->AHB1ENR |=
-//       RCC_AHB1ENR_ETHMACEN | RCC_AHB1ENR_ETHMACTXEN | RCC_AHB1ENR_ETHMACRXEN;
-// }
+// Hw pull-ups on PHY RXD0,1,DV to enable autonegotiation
+#ifdef ETH  // Some chips have no Ethernet
+static inline void hal_ethernet_init(void) {
+  // Initialise Ethernet. Enable MAC GPIO pins, see
+  // https://www.farnell.com/datasheets/2014265.pdf section 6.10
+  uint16_t pins[] = {HAL_ETH_PINS};
+  for (size_t i = 0; i < sizeof(pins) / sizeof(pins[0]); i++) {
+    hal_gpio_init(pins[i], HAL_GPIO_MODE_AF, HAL_GPIO_OTYPE_PUSH_PULL, HAL_GPIO_SPEED_INSANE,
+              HAL_GPIO_PULL_NONE, 11);  // 11 is the Ethernet function
+  }
+  NVIC_EnableIRQ(ETH_IRQn);                // Setup Ethernet IRQ handler
+  SYSCFG->PMC |= SYSCFG_PMC_MII_RMII_SEL;  // Use RMII. Goes first!
+  RCC->AHB1ENR |=
+      RCC_AHB1ENR_ETHMACEN | RCC_AHB1ENR_ETHMACTXEN | RCC_AHB1ENR_ETHMACRXEN;
+}
+#endif
 
 static inline void hal_system_init(void) {
   SCB->CPACR |= ((3UL << 10 * 2) | (3UL << 11 * 2));  // Enable FPU

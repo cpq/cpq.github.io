@@ -161,6 +161,16 @@ async function waitReady(mcu, c) {
   }
 }
 
+// Throw if the flash memory does not contain the firmware
+async function verify(mcu, bin) {
+  for (let i = 0; i < bin.length; i += 1024) {
+    const expected = bin.subarray(i, i + 1024);
+    const data = await mcu.read(FLASH_START + i, Math.ceil(expected.length / 4) * 4);
+    const bad = expected.findIndex((byte, j) => byte !== data[j]);
+    if (bad >= 0) throw new Error(`verification failed @${hex(FLASH_START + i + bad)}`);
+  }
+}
+
 // Erase required sectors, write the firmware, read it back and compare
 async function program(mcu, c, m, bin, log) {
   const sectors = await c.sectors(mcu, m, m.flash * 1024);
@@ -193,15 +203,76 @@ async function program(mcu, c, m, bin, log) {
   await mcu.write32(c.control, c.lock);
 
   log("Verifying");
-  for (let i = 0; i < bin.length; i += 1024) {
-    const expected = bin.subarray(i, i + 1024);
-    const data = await mcu.read(FLASH_START + i, Math.ceil(expected.length / 4) * 4);
-    const bad = expected.findIndex((byte, j) => byte !== data[j]);
-    if (bad >= 0) throw new Error(`verification failed @${hex(FLASH_START + i + bad)}`);
+  await verify(mcu, bin);
+}
+
+// Open the probe. Return access to the memory of the MCU. isAttach: do not reset the MCU
+async function openMcu(dev, ap, isAttach) {
+  const mcu = await findProbe(dev).open(dev, ap, isAttach);
+  mcu.read32 = async (addr) => {
+    const { buffer, byteOffset } = await mcu.read(addr, 4);
+    return new DataView(buffer, byteOffset).getUint32(0, true);
+  };
+  mcu.write32 = (addr, value) =>
+    mcu.write(addr, new Uint8Array([value, value >>> 8, value >>> 16, value >>> 24]));
+  return mcu;
+}
+
+// Throw if the connected MCU is not the selected one, m: see getMicro()
+async function checkDevice(mcu, c, m, log) {
+  const cpuid = await mcu.read32(CPUID);
+  const id = (await mcu.read32(c.id)) & 0xfff;
+  const device = DEVICES[id];
+  log(`CPU ID ${hex(cpuid)}, device ID ${hex(id)} ${device?.name ?? ""}`.trimEnd());
+  if (!device?.match.test(m.series + m.family)) {
+    throw new Error(`the connected MCU is not ${m.name}`);
   }
 }
 
 let isBusy = false; // The probe is in use: flashing, or debugging
+
+// Disconnect the probe
+const closeProbe = (dev) => dev.close().catch(() => {}).finally(() => (isBusy = false));
+
+// Connect to the MCU which is being debugged, without a reset. Its flash memory must
+// contain the firmware. Return { mcu, close } like flashFirmware() does, or null if
+// getFirmware() returns null. Does not need a click: the user has already chosen the probe
+export async function attachFirmware(getFirmware, micro, log) {
+  const m = getMicro(micro);
+  const c = CONTROLLERS[m?.series];
+  const devices = ((await navigator.usb?.getDevices()) ?? []).filter(findProbe);
+  if (!c || devices.length !== 1) throw new Error("the debug probe is not connected");
+  if (isBusy) throw new Error("the debug probe is busy");
+  isBusy = true;
+  const [dev] = devices;
+  let mcu = null;
+  let isKept = false; // The probe stays connected
+  try {
+    for (let i = 0; !mcu; i++) {
+      try {
+        const opened = await openMcu(dev, c.ap, true);
+        await opened.read32(CPUID);
+        mcu = opened;
+      } catch (err) {
+        if (i === 4) throw err;
+        // The probe can hold an answer which the old page did not read
+        const isClaimed = dev.configuration?.interfaces.some((x) => x.claimed);
+        if (isClaimed) await dev.reset().catch(() => {});
+        await dev.close().catch(() => {});
+        await sleep(200); // The old page can still hold the probe
+      }
+    }
+    await checkDevice(mcu, c, m, log);
+    if (!((await mcu.read32(DHCSR)) & 1)) throw new Error("the MCU is not in the debug mode");
+    const bin = await getFirmware();
+    if (!bin) return null;
+    await verify(mcu, bin);
+    isKept = true;
+    return { mcu, close: () => closeProbe(dev) };
+  } finally {
+    if (!isKept) await closeProbe(dev);
+  }
+}
 
 // Detect the connected debug probe and flash the firmware through it.
 // Must be called from a click handler, as the browser may ask to choose a device.
@@ -231,29 +302,16 @@ export async function flashFirmware(
   if (bin.length > m.flash * 1024) throw new Error(`firmware does not fit in ${m.flash} KB`);
   if (isBusy) throw new Error("the debug probe is busy");
   isBusy = true;
-  const close = () => dev.close().catch(() => {}).finally(() => (isBusy = false));
+  const close = () => closeProbe(dev);
   let isStarted = false; // onstart() is called
   let isKept = false; // The probe stays connected
   try {
     await onopen?.(dev);
-    const mcu = await probe.open(dev, c.ap);
-    mcu.read32 = async (addr) => {
-      const { buffer, byteOffset } = await mcu.read(addr, 4);
-      return new DataView(buffer, byteOffset).getUint32(0, true);
-    };
-    mcu.write32 = (addr, value) =>
-      mcu.write(addr, new Uint8Array([value, value >>> 8, value >>> 16, value >>> 24]));
-
+    const mcu = await openMcu(dev, c.ap, false);
     await resetAndHalt(mcu).catch((err) => {
       throw new Error(`cannot access ${micro}. Is the right board selected? (${err.message})`);
     });
-    const cpuid = await mcu.read32(CPUID);
-    const id = (await mcu.read32(c.id)) & 0xfff;
-    const device = DEVICES[id];
-    log(`CPU ID ${hex(cpuid)}, device ID ${hex(id)} ${device?.name ?? ""}`.trimEnd());
-    if (!device?.match.test(m.series + m.family)) {
-      throw new Error(`the connected MCU is not ${micro}`);
-    }
+    await checkDevice(mcu, c, m, log);
     await program(mcu, c, m, bin, log);
     isStarted = true;
     await onstart?.(dev);

@@ -100,7 +100,7 @@ export function Search({ sigState }) {
     }
   };
 
-  return html`<div ref=${box} class="relative w-64">
+  return html`<div ref=${box} class="relative w-56">
     <${Input}
       classes="w-full pr-14"
       placeholder="Search all files"

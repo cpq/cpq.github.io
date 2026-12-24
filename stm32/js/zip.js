@@ -1,0 +1,97 @@
+// Saves the project to a .zip file, and loads it back
+
+import { isGenerated, showError } from "./build.js";
+import { appendLog } from "./log.js";
+import { Boards, getMicroList } from "./micro.js";
+import { download } from "./toolbar.js";
+
+const MAX_SIZE = 3 * 1024 * 1024; // The browser stores about 5 MB for the whole site
+
+// CMSIS folders are left out, the Makefile downloads them
+export function downloadZip(sigState) {
+  const zip = new JSZip();
+  for (const [name, data] of Object.entries(sigState.value.files)) {
+    if (!name.startsWith("cmsis_")) zip.file(`stm32/${name}`, data);
+  }
+  return zip.generateAsync({ type: "blob", compression: "DEFLATE" })
+    .then((blob) => download(blob, "stm32.zip"))
+    .catch((err) => appendLog(sigState, `Download error: ${err.message}`));
+}
+
+// Return a string, or the same bytes if this is not a text
+function decode(bytes) {
+  if (bytes.includes(0)) return bytes;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes); // Old sources
+  }
+}
+
+// Return project files { path: data }. CMSIS and firmware are left out, the IDE makes them
+async function readZip(blob) {
+  const zip = await JSZip.loadAsync(blob);
+  let entries = Object.values(zip.files)
+    .filter((x) => !x.dir && !/^__MACOSX\/|(^|\/)\.DS_Store$/.test(x.name))
+    .map((x) => [x.name.replace(/^\.\//, ""), x]);
+  // Usually, everything is in one folder. Drop it
+  const root = entries[0]?.[0].match(/^[^/]+\//)?.[0];
+  if (root && entries.every(([path]) => path.startsWith(root))) {
+    entries = entries.map(([path, x]) => [path.slice(root.length), x]);
+  }
+  const isGood = (path) => !path.split("/").some((x) => ["", ".", ".."].includes(x));
+  entries = entries.filter(([path]) => isGood(path) && !isGenerated(path));
+  const files = {};
+  let size = 0;
+  for (const [path, x] of entries) {
+    const bytes = await x.async("uint8array");
+    size += bytes.length;
+    if (size > MAX_SIZE) throw new Error("the project is larger than 3 MB");
+    files[path] = decode(bytes);
+  }
+  if (!entries.length) throw new Error("no project files in it");
+  return files;
+}
+
+// Return { board, micro } for the project. Its Makefile has the name of the chip in it,
+// like startup_stm32f756xx.s. Keep the current selection if it is the same chip
+function findMicro({ board, micro }, makefile) {
+  const chip = String(makefile ?? "").match(/stm32[a-z]\d\w\w(?=xx)/i)?.[0].toLowerCase();
+  const isMatching = (name) => !!chip && !!name?.startsWith(chip);
+  if (micro && (!chip || isMatching(micro))) return { board, micro };
+  const known = Boards.find((x) => isMatching(x.micro));
+  if (known) return { board: known.name, micro: known.micro };
+  const name = getMicroList().find(isMatching);
+  if (name) return { board: "custom", micro: name };
+  throw new Error(chip ? `${chip} is not supported` : "no MCU name in the Makefile, select a board first");
+}
+
+// Replace all files with the ones from the .zip file. CMSIS folders go, too: the build
+// brings them back
+async function loadZip(sigState, blob) {
+  try {
+    const files = await readZip(blob);
+    const { board, micro } = findMicro(sigState.value, files.Makefile);
+    if (sigState.value.isEdited && !confirm(`Replace all files with ${blob.name}? This can't be undone`)) return;
+    sigState.value = {
+      ...sigState.value, board, micro, files,
+      openDirs: {}, breakpoints: {}, moveTo: null,
+      file: "main.c" in files ? "main.c" : "",
+      isEdited: true, // Do not replace files with the generated ones
+      isStale: true,
+      noCmsis: true, // Do not load CMSIS folders on page refresh, until the next build
+    };
+    appendLog(sigState, `Loaded ${Object.keys(files).length} files from ${blob.name}, MCU: ${micro}`);
+  } catch (err) {
+    showError(sigState, `Upload error: ${err.message}`);
+  }
+}
+
+// Let the user choose a .zip file, and load it
+export function uploadZip(sigState) {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".zip";
+  input.onchange = () => input.files[0] && loadZip(sigState, input.files[0]);
+  input.click();
+}

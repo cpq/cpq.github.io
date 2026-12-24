@@ -1,10 +1,9 @@
 import { h, html, useSignal } from "./bundle.js";
 import { CMSIS_DIRS, sigLoading } from "./cmsis.js";
-import { Icon } from "./controls.js";
+import { isGenerated } from "./build.js";
+import { ButtonSet, Caret, Icon } from "./controls.js";
 import { sigDebug } from "./debug.js";
-
-// CMSIS and firmware, made by the build. Not a part of the project
-const isGenerated = (path) => /^(cmsis_|firmware\.)/.test(path);
+import { downloadZip, uploadZip } from "./zip.js";
 
 function makeTree(paths) {
   const root = { dirs: {}, files: [] };
@@ -77,20 +76,7 @@ function DeleteButton({ path, sigState }) {
   <//>`;
 }
 
-// Icons of the files: [name, icon]
-const FILE_ICONS = [
-  [/\.c$/, "letter-c"],
-  [/\.h$/, "letter-h"],
-  [/\.s$/i, "letter-s"],
-  [/\.ld$/, "layers"],
-  [/^Makefile$/, "hammer"],
-  [/^firmware\./, "chip"],
-  [/./, "file"],
-];
-
-const ICON_SIZE = "flex:none; width:0.85rem; height:0.85rem;";
-
-// A line of the tree. Children are icons and a name, they go after the indent guides
+// A line of the tree. Children go after the indent guides
 const Row = ({ level, path, isSelected, onclick, sigState, children }) => html`<div
   class="group flex items-center gap-1.5 h-6 mx-1 pl-1 pr-2 rounded cursor-pointer
     ${isSelected ? "bg-teal-500/20 text-white" : "hover:bg-neutral-700/60"}
@@ -116,7 +102,6 @@ function NewFile({ sigState }) {
   return html`<div>
     <label class="flex items-center gap-1.5 h-6 mx-1 pl-[22px] pr-2 rounded cursor-text text-neutral-600
       hover:text-neutral-400 focus-within:bg-neutral-700/60 focus-within:text-neutral-400">
-      <${Icon} name="plus" css=${ICON_SIZE} />
       <input
         type="text"
         class="flex-1 min-w-0 bg-transparent outline-none text-slate-200 placeholder:text-neutral-600"
@@ -127,20 +112,18 @@ function NewFile({ sigState }) {
         onkeydown=${onkeydown}
       />
     <//>
-    ${sigError.value && html`<div class="pl-[46px] text-xs text-red-400">${sigError.value}<//>`}
+    ${sigError.value && html`<div class="pl-[26px] text-xs text-red-400">${sigError.value}<//>`}
   <//>`;
 }
 
 function File({ name, path, level, sigState }) {
   const isSelected = sigState.value.file === path;
-  const [, icon] = FILE_ICONS.find(([re]) => re.test(name));
   // Click on the selected file closes it
   const onclick = () => {
     sigState.value = { ...sigState.value, file: isSelected ? "" : path, moveTo: null };
   };
   return html`<${Row} ...${{ level, path, isSelected, onclick, sigState }}>
-    <${Icon} name=${icon} classes="ml-[18px] text-neutral-500" css="${ICON_SIZE} stroke-width:3px" />
-    <span class="flex-1 min-w-0 truncate">${name}<//>
+    <span class="ml-[18px] flex-1 min-w-0 truncate">${name}<//>
   <//>`;
 }
 
@@ -154,16 +137,7 @@ function Folder({ name, node, path, level, sigState }) {
   };
   return html`
     <${Row} ...${{ level, path, onclick, sigState }}>
-      <${Icon}
-        name="chevron-right"
-        classes="text-neutral-500 transition-transform ${isOpen ? "rotate-90" : ""}"
-        css="flex:none; width:12px; height:0.6rem; stroke-width:4px"
-      />
-      <${Icon}
-        name=${isOpen ? "tree-folder-open" : "tree-folder"}
-        classes=${isGenerated(path) ? "text-neutral-500" : "text-amber-400/60"}
-        css="${ICON_SIZE} fill:currentColor; fill-opacity:0.25"
-      />
+      <${Caret} isOpen=${isOpen} />
       <span class="flex-1 min-w-0 truncate ${isGenerated(path) ? "" : "text-amber-100/75"}">${name}<//>
     <//>
     ${isOpen ? h(Tree, { node, level: level + 1, base: path, sigState }) : null}
@@ -176,7 +150,6 @@ const LoadingFolder = ({ name }) => html`<div
   title="Loading ${name}"
 >
   <${Icon} name="spinner" classes="animate-spin" css="flex:none; width:12px; height:12px; stroke-width:4px" />
-  <${Icon} name="tree-folder" css=${ICON_SIZE} />
   <span class="flex-1 min-w-0 truncate">${name}<//>
 <//>`;
 
@@ -209,8 +182,21 @@ function FileList({ sigState }) {
   <//>`;
 }
 
+// Floats over the file list, in the top right corner
+function ZipButtons({ sigState }) {
+  const hasFiles = Object.keys(sigState.value.files ?? {}).length > 0;
+  const buttons = [
+    ["Upload .zip", "upload", !sigDebug.value, () => uploadZip(sigState)],
+    ["Download stm32.zip", "download", hasFiles, () => downloadZip(sigState)],
+  ];
+  return html`<div class="absolute top-2 right-3 z-10 rounded bg-neutral-800 shadow-md shadow-black/40">
+    <${ButtonSet} buttons=${buttons} align="right" />
+  <//>`;
+}
+
 export function Sidebar({ sigState }) {
-  return html` <div class="flex-grow min-h-0 flex flex-col">
+  return html` <div class="relative flex-grow min-h-0 flex flex-col">
+    <${ZipButtons} sigState=${sigState} />
     <${FileList} sigState=${sigState} />
   <//>`;
 }

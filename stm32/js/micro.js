@@ -4,6 +4,9 @@ export const Boards = [
   { name: "Nucleo-H563ZI", micro: "stm32h563zi", leds: "B0,F4,G4" },
 ];
 
+// Reference manuals describe registers. Micros has their file names, by MCU family
+const MANUALS_URL = "https://www.st.com/resource/en/reference_manual";
+
 export const Micros = {
   f0: { arch: ["m0"] },
   f1: { arch: ["m3"] },
@@ -18,6 +21,11 @@ export const Micros = {
     uart: "USART3",
     uart_pins: "D8,D9", // TX, RX
     leds: "B0,B7,B14",
+    manuals: {
+      "45,46,50,56": "rm0385-stm32f75xxx-and-stm32f74xxx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+      "22,23,30,32,33": "rm0431-stm32f72xxx-and-stm32f73xxx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+      "65,67,69,77,79": "rm0410-stm32f76xxx-and-stm32f77xxx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+    },
     families: {
       22: [
         { models: "re,ve,ze,ie", ram: 256, flash: 512 },
@@ -63,6 +71,9 @@ export const Micros = {
     uart: "USART3",
     uart_pins: "D8,D9", // TX, RX
     leds: "B0",
+    manuals: {
+      "23": "rm0468-stm32h723733-stm32h725735-and-stm32h730-value-line-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+    },
     families: {
       23: [
         { models: "ve,ze", ram: 564, flash: 512 },
@@ -77,6 +88,9 @@ export const Micros = {
     uart: "USART3",
     uart_pins: "D8,D9", // TX, RX
     leds: "B0",
+    manuals: {
+      "63": "rm0481-stm32h563h573-and-stm32h562-armbased-32bit-mcus-stmicroelectronics.pdf",
+    },
     families: {
       63: [
         { models: "rg,vg,zg,ag,ig", ram: 640, flash: 1024 },
@@ -93,6 +107,9 @@ export const Micros = {
     cpu_flags: "-mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16",
     uart: "USART3",
     leds: "B0,B7,B13",
+    manuals: {
+      "31,41,91,a1,73,83,74,84": "rm0440-stm32g4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+    },
     families: {
       31: [
         { models: "k6,c6,r6,m6,v6", ram: 32, flash: 32 },
@@ -171,6 +188,7 @@ export function getMicro(name, board) {
   const f = s?.families?.[x[2]];
   const m = f?.find((a) => a.models.split(',').includes(x[3]));
   if (!m) return null;
+  const manual = Object.entries(s.manuals ?? {}).find(([key]) => key.split(",").includes(x[2]))?.[1];
   return {
     name,
     series: x[1],
@@ -180,6 +198,7 @@ export function getMicro(name, board) {
     cpu_flags: s.cpu_flags,
     ram: m.ram,
     flash: m.flash,
+    manual: manual && `${MANUALS_URL}/${manual}`,
     leds: b.leds ?? s.leds,
     uart: b.uart ?? s.uart,
     uart_pins: b.uart_pins ?? s.uart_pins,

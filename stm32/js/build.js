@@ -3,6 +3,9 @@
 import { mountCmsis } from "./cmsis.js";
 import { appendLog } from "./log.js";
 
+// CMSIS and firmware, made by the build. Not a part of the project
+export const isGenerated = (path) => /^(cmsis_|firmware\.)/.test(path);
+
 let worker = null; // Build worker, started on the first request
 
 // Send a request to the worker, return its response
@@ -52,7 +55,7 @@ async function build(sigState) {
     const files = { ...(sigState.value.files ?? {}), ...cmsis };
     for (const name in files) if (name.startsWith("firmware.")) delete files[name];
     // Changes made from now on are not in this build, they set isStale again
-    sigState.value = { ...sigState.value, files, isStale: false };
+    sigState.value = { ...sigState.value, files, isStale: false, noCmsis: false };
     const { files: built } = await request({ files }, log);
     if (!isSame()) return null;
     sigState.value = {

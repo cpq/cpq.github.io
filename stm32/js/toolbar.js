@@ -1,9 +1,10 @@
 import { h, html, render, useEffect, useRef, useSignal } from "./bundle.js";
-import { Select, Button, Input, Tooltip } from "./controls.js";
+import { ButtonSet, Input, Select } from "./controls.js";
 import { flashFirmware } from "./flash.js";
 import { buildProject, isBuilt, showError } from "./build.js";
 import { mountCmsis } from "./cmsis.js";
-import { sigDebug } from "./debug.js";
+import { pauseOrContinue, sigDebug, startDebug, step, stopDebug } from "./debug.js";
+import { usesClang } from "./make.js";
 import { Boards, generateProjectFiles, getMicroList } from "./micro.js";
 import { AutoComplete } from "./autocompl.js";
 import { appendLog } from "./log.js";
@@ -11,6 +12,7 @@ import { Search } from "./search.js";
 import { getPortOptions } from "./serial.js";
 
 const MCU_LIST = getMicroList();
+const NEEDS_CLANG = " (needs a Makefile that uses clang)"; // Why a button is disabled
 
 // Make the browser download a blob as a file with the given name
 export function download(blob, name) {
@@ -46,7 +48,7 @@ function ProjectSettings({ sigState }) {
   }
 
   useEffect(() => {
-    refetchFiles();
+    if (!sigState.value.noCmsis) refetchFiles();
   }, []);
 
   const onboard = (ev) => {
@@ -57,12 +59,12 @@ function ProjectSettings({ sigState }) {
         : board == "custom"
           ? sigState.value.micro
           : Boards.find((x) => x.name == board).micro;
-    sigState.value = { ...sigState.value, board, micro, files: {}, openDirs: {}, isEdited: false };
+    sigState.value = { ...sigState.value, board, micro, files: {}, openDirs: {}, isEdited: false, noCmsis: false };
     refetchFiles(micro, board);
   };
   const onmicro = (ev) => {
     const micro = ev.target.value;
-    sigState.value = { ...sigState.value, micro, files: {}, openDirs: {}, isEdited: false };
+    sigState.value = { ...sigState.value, micro, files: {}, openDirs: {}, isEdited: false, noCmsis: false };
     refetchFiles(micro, sigState.value.board);
   };
 
@@ -103,18 +105,29 @@ function ProjectSettings({ sigState }) {
   <//>`;
 }
 
-export function Toolbar({ sigState }) {
-  const files = Object.keys(sigState.value.files || {});
-  const isUpToDate = isBuilt(sigState.value);
-  const isDebugging = !!sigDebug.value; // Debugger uses the probe and the firmware
+// canBuild: the project can be built, debugging starts with that
+function DebugButtons({ sigState, canBuild }) {
+  const status = sigDebug.value?.status;
+  const isStopped = status === "stopped";
+  const isStarted = status === "running" || isStopped;
+  const onpause = () => pauseOrContinue(sigState);
+  const buttons = [
+    isStarted
+      ? ["Stop debugging", "stop", true, () => stopDebug(sigState)]
+      : [`Start debugging${canBuild ? "" : NEEDS_CLANG}`, "debug-start", canBuild, () => startDebug(sigState)],
+    isStopped ? ["Continue", "debug-start", true, onpause] : ["Pause", "pause", isStarted, onpause],
+    ["Step over", "step-over", isStopped, () => step(sigState, false)],
+    ["Step into", "step-into", isStopped, () => step(sigState, true)],
+  ];
+  return h(ButtonSet, { buttons });
+}
 
-  const ondownload = () => {
-    const zip = new JSZip();
-    for (const name of files) zip.file(`stm32/${name}`, sigState.value.files[name]);
-    return zip.generateAsync({ type: "blob", compression: "DEFLATE" })
-      .then((blob) => download(blob, "stm32.zip"))
-      .catch((err) => appendLog(sigState, `Download error: ${err.message}`));
-  };
+export function Toolbar({ sigState }) {
+  const files = sigState.value.files ?? {};
+  const isUpToDate = isBuilt(sigState.value);
+  const canBuild = usesClang(files.Makefile ?? "");
+  const canFlash = !!files["firmware.bin"] && (isUpToDate || canBuild);
+  const isDebugging = !!sigDebug.value; // Debugger uses the probe and the firmware
 
   const onbuild = () => buildProject(sigState);
 
@@ -124,36 +137,23 @@ export function Toolbar({ sigState }) {
       .catch((err) => showError(sigState, `Flash failed: ${err.message}`));
   };
 
+  const buildTitle = isUpToDate ? "Build firmware (up to date)"
+    : canBuild ? "Build firmware"
+    : `Build firmware${NEEDS_CLANG}`;
+  const flashTitle = !canFlash ? "Flash firmware (build it first)"
+    : isUpToDate ? "Flash firmware"
+    : "Build and flash firmware";
+  const buttons = [
+    [buildTitle, "hammer", canBuild && !isUpToDate && !isDebugging, onbuild],
+    [flashTitle, "lightning", canFlash && !isDebugging, onflash],
+  ];
+
   return html` <div class="flex items-center pl-2 pr-4 py-2 border-b gap-4">
-    <div class="flex items-center gap-2">
-      <${ProjectSettings} sigState=${sigState} />
-      <${Tooltip} text=${isUpToDate ? "Build firmware (up to date)" : "Build firmware"}>
-        <${Button}
-          icon="hammer"
-          aria-label="Build firmware"
-          disabled=${!files.length || isUpToDate || isDebugging}
-          onclick=${onbuild}
-        />
-      <//>
-      <${Tooltip} text=${isUpToDate ? "Flash firmware" : "Build and flash firmware"}>
-        <${Button}
-          icon="lightning"
-          aria-label="Flash firmware"
-          disabled=${!files.length || isDebugging}
-          onclick=${onflash}
-        />
-      <//>
-      <${Tooltip} text="Download stm32.zip">
-        <${Button}
-          icon="download"
-          aria-label="Download stm32.zip"
-          disabled=${files.length == 0}
-          onclick=${ondownload}
-        />
-      <//>
-    <//>
-    <div class="flex-grow pl-2">
+    <${ProjectSettings} sigState=${sigState} />
+    <div class="flex-grow flex items-center gap-8">
       <${Search} sigState=${sigState} />
+      <${ButtonSet} buttons=${buttons} />
+      <${DebugButtons} sigState=${sigState} canBuild=${canBuild} />
     <//>
     <div class="flex items-center gap-2">
       <span class="font-bold text-neutral-400">STM32 baremetal IDE<//>

@@ -2,6 +2,14 @@
 // Anything else (functions, conditionals, pattern rules, shell operators)
 // throws an error, so that a Makefile is never built the wrong way silently
 
+// Makefile variables of this IDE: use its compiler and its C library, picolibc
+export const MAKE_VARS = {
+  CLANG: "clang",
+  OBJCOPY: "llvm-objcopy",
+  LIBC_CFLAGS: "",
+  LIBC_LDFLAGS: "-lc -lclang_rt.builtins",
+};
+
 // Expand $(NAME), ${NAME}, $@, $<, $^ and $$ in the text
 function expand(text, vars, auto = {}, seen = []) {
   return text.replace(/\$(?:\(([^()]*)\)|\{([^{}]*)\}|(.))/g, (all, a, b, c) => {
@@ -81,6 +89,24 @@ export function parseMakefile(text, overrides = {}) {
     }
   }
   return { vars, rules, first };
+}
+
+// Return true if the Makefile is valid, and its default target is built with clang
+export function usesClang(makefile) {
+  const seen = new Set(); // Visited targets
+  try {
+    const { vars, rules, first } = parseMakefile(makefile, MAKE_VARS);
+    const visit = (name) => {
+      if (seen.has(name) || !rules[name]) return false;
+      seen.add(name);
+      const { deps, recipe } = rules[name];
+      const isClang = (cmd) => /^[@+\s-]*(\S*\/)?clang\s/.test(expand(cmd, vars, { "@": "", "<": "", "^": "" }));
+      return recipe.some(isClang) || deps.some(visit);
+    };
+    return visit(first);
+  } catch {
+    return false; // Not supported by make()
+  }
 }
 
 // Build a target. Parameters:

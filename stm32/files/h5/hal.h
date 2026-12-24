@@ -14,6 +14,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#if __has_include("mongoose_config.h")
+#include "mongoose_config.h"  // Can override settings below, e.g. HAL_ETH_PINS
+#endif
+
 extern bool hal_timer_expired(volatile uint64_t *t, uint64_t prd, uint64_t now);
 extern uint64_t hal_get_tick(void);
 extern size_t hal_ram_free(void);
@@ -26,6 +30,7 @@ extern uint32_t SystemCoreClock;
 #define PINNO(pin) (pin & 255)
 #define PINBANK(pin) (pin >> 8)
 
+#ifndef HAL_ETH_PINS
 #define HAL_ETH_PINS  \
   PIN('A', 1), /* ETH_REF_CLK */ \
   PIN('A', 2), /* ETH_MDIO */ \
@@ -36,6 +41,7 @@ extern uint32_t SystemCoreClock;
   PIN('C', 5), /* ETH_RXD1 */ \
   PIN('G', 11), /* ETH_TX_EN */ \
   PIN('G', 13) /* ETH_TXD0 */
+#endif
 
 // System clock (11.4, Figure 48; 11.4.5, Figure 51; 11.4.8
 // SYS_FREQUENCY <= 250 MHz; (CLOCK_FREQUENCY / HPRE) ; hclk = SYS_FREQUENCY

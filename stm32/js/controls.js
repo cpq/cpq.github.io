@@ -7,6 +7,13 @@ export const Icon = ({ name, css, classes, ...rest}) => html`
   stroke-linejoin: round; width:1rem; height:1rem; ${css ?? ''}"
   dangerouslySetInnerHTML=${{ __html: ICONS[name] }} />`;
 
+// Mark of a folder in a tree
+export const Caret = ({ isOpen }) => html`<${Icon}
+  name="chevron-right"
+  classes="text-neutral-500 transition-transform ${isOpen ? "rotate-90" : ""}"
+  css="flex:none; width:12px; height:0.6rem; stroke-width:4px"
+/>`;
+
 export const Input = ({ classes, ...rest }) => html`<input type="text" ...${rest}
   class="input block outline outline-transparent text-slate-700 px-2 rounded h-6 disabled:bg-stone-400 ${classes}" />`;
 
@@ -47,7 +54,14 @@ export const Tooltip = ({ text, align = "center", children }) => html`<span clas
   <//>
 <//>`;
 
-export function Button({title, onclick, disabled, ref, classes, icon, ...rest}) {
+const TEAL = `enabled:text-teal-300 enabled:bg-teal-500/15 enabled:ring-teal-500/75
+  enabled:hover:text-teal-100 enabled:hover:bg-teal-500/30 enabled:hover:ring-teal-400`;
+const RED = `enabled:text-red-300 enabled:bg-red-500/15 enabled:ring-red-500/75
+  enabled:hover:text-red-100 enabled:hover:bg-red-500/30 enabled:hover:ring-red-400`;
+
+// Animated only under the mouse. Otherwise, buttons flicker when the page loads: they fade
+// from the default look, because Tailwind adds its CSS a bit later
+export function Button({title, onclick, disabled, ref, classes, icon, isRed, ...rest}) {
   const sigSpin = useSignal(false);
   const cb = function(ev) {
     const res = onclick ? onclick() : null;
@@ -56,11 +70,10 @@ export function Button({title, onclick, disabled, ref, classes, icon, ...rest}) 
       res.finally(() => sigSpin.value = false);
     }
   };
-  const styles = `ring-1 ring-inset enabled:text-teal-300 enabled:bg-teal-500/15 enabled:ring-teal-500/35
-    enabled:hover:text-teal-100 enabled:hover:bg-teal-500/30 enabled:hover:ring-teal-500/60
-    enabled:active:scale-95 transition
+  const styles = `ring-1 ring-inset ${isRed ? RED : TEAL}
+    enabled:active:scale-95 hover:transition
     focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400
-    disabled:text-neutral-500 disabled:ring-neutral-700`;
+    disabled:text-neutral-500 disabled:ring-neutral-600`;
   return html`
 <button type="button"
   class="relative inline-flex justify-center items-center h-6 rounded px-2.5 font-semibold ${styles} ${classes ?? ''}"
@@ -79,3 +92,19 @@ export function Button({title, onclick, disabled, ref, classes, icon, ...rest}) 
   <//>
 <//>`
 };
+
+// Icon buttons without gaps between them. buttons: list of [title, icon, isEnabled, onclick].
+// align: see Tooltip
+export const ButtonSet = ({ buttons, align }) => html`<div class="flex items-center">
+  ${buttons.map(([title, icon, isEnabled, onclick], i) => html`<${Tooltip} text=${title} align=${align}>
+    <${Button}
+      icon=${icon}
+      isRed=${icon === "stop"}
+      classes="focus-visible:z-10 ${i > 0 ? "rounded-l-none -ml-px" : ""}
+        ${i < buttons.length - 1 ? "rounded-r-none" : ""}"
+      aria-label=${title}
+      disabled=${!isEnabled}
+      onclick=${onclick}
+    />
+  <//>`)}
+<//>`;

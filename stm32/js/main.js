@@ -2,7 +2,7 @@
 // All rights reserved.
 
 "use strict";
-import { h, html, render, useLayoutEffect, useMemo, useRef, useSignalEffect, useSignal } from "./bundle.js";
+import { h, html, render, useEffect, useLayoutEffect, useMemo, useRef, useSignalEffect, useSignal } from "./bundle.js";
 import { Toolbar, download } from "./toolbar.js";
 import { Button, Tooltip } from "./controls.js";
 import { hexDump } from "./hex.js";
@@ -10,7 +10,7 @@ import { Sidebar } from "./sidebar.js";
 import { Ace} from "./ace.js";
 import { SnapPanel } from "./panel.js";
 import { DebugPanel } from "./debugpanel.js";
-import { sigDebug, toggleBreakpoint } from "./debug.js";
+import { resumeDebug, sigDebug, toggleBreakpoint } from "./debug.js";
 import { shiftLines } from "./lines.js";
 import { getWords } from "./complete.js";
 import { ConnectButton } from "./serial.js";
@@ -126,10 +126,11 @@ function Console({sigState}) {
             html`<div key=${id} class="min-h-[1rem] ${isSerial ? "text-fuchsia-400" : ""}">${text}<//>`)
         : "Console..."}
     <//>
-    <div class="absolute top-2 right-5 z-10 flex gap-2 rounded bg-neutral-800">
+    <div class="absolute top-2 right-5 z-10 flex rounded bg-neutral-800">
       <${Tooltip} text="Clear logs" align="right">
         <${Button}
           icon="trash"
+          classes="rounded-r-none focus-visible:z-10"
           aria-label="Clear logs"
           disabled=${!logs.length}
           onclick=${onclear}
@@ -161,6 +162,10 @@ function App() {
   useSignalEffect(() => {
     localStorage.setItem("stm32_state", JSON.stringify(persistentState(sigState.value)));
   }, [sigState.value]);
+
+  useEffect(() => {
+    resumeDebug(sigState);
+  }, []);
 
   // console.log(sigState.value);
   return html` <div

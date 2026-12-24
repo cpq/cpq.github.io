@@ -32,11 +32,13 @@ async function checkStatus(dev, what, addr) {
 }
 
 // Connect to the MCU while holding it in reset. That works even if the current
-// firmware sleeps or reuses debug pins. ap: access port number of the CPU core
-async function enterSwd(dev, ap) {
-  await request(dev, [0xf2, 0x3c, 0], 2);         // Drive NRST low
-  await request(dev, [0xf2, 0x30, 0xa3], 2);      // Enter SWD
+// firmware sleeps or reuses debug pins. ap: access port number of the CPU core.
+// isAttach: do not reset the MCU
+async function enterSwd(dev, ap, isAttach) {
+  if (!isAttach) await request(dev, [0xf2, 0x3c, 0], 2);  // Drive NRST low
+  await request(dev, [0xf2, 0x30, 0xa3], 2);      // Enter SWD, this does not reset the MCU
   await request(dev, [0xf2, 0x4b, ap, 1], 2);     // Init access port
+  if (isAttach) return;
   if (ap === 0) {                                 // These work with port 0 only
     await request(dev, [0xf2, 0x35, ...u32arr(DHCSR), ...u32arr(0xa05f0003)], 2);
     await request(dev, [0xf2, 0x35, ...u32arr(DEMCR), ...u32arr(1)], 2);
@@ -45,16 +47,17 @@ async function enterSwd(dev, ap) {
 }
 
 // Connect to the MCU. Return an object that reads and writes its memory.
-// Address and size must be a multiple of 4, size is up to 1024 bytes
-export async function openStlink(dev, ap) {
+// Address and size must be a multiple of 4, size is up to 1024 bytes.
+// isAttach: do not reset the MCU
+export async function openStlink(dev, ap, isAttach) {
   await dev.open();
-  await dev.reset();
+  if (!isAttach) await dev.reset(); // Otherwise, the probe could leave the debug mode
   if (dev.configuration === null) await dev.selectConfiguration(1);
   await dev.claimInterface(0);
   await dev.selectAlternateInterface(0, 0);
   await dev.clearHalt("in", 1);
   await dev.clearHalt("out", outEndpoint(dev));
-  await enterSwd(dev, ap);
+  await enterSwd(dev, ap, isAttach);
 
   return {
     async read(addr, size) {

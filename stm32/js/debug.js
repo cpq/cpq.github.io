@@ -3,9 +3,10 @@
 
 import { signal } from "./bundle.js";
 import { buildProject, getDebugInfo, showError } from "./build.js";
-import { flashFirmware } from "./flash.js";
+import { attachFirmware, flashFirmware } from "./flash.js";
 import { findAddresses, findPlace } from "./lines.js";
 import { appendLog } from "./log.js";
+import { readRegisters } from "./periph.js";
 import { getPortOptions } from "./serial.js";
 
 const DHCSR = 0xe000edf0; // Halting control and status
@@ -250,9 +251,9 @@ export async function readVariables(mcu, variables) {
   return result;
 }
 
-// State of the debugger, null when not debugging: { status, stack, variables }.
-// status is "starting", "running" or "stopped". When stopped, stack and variables are
-// set, see getCallStack() and readVariables()
+// State of the debugger, null when not debugging: { status, stack, variables, registers }.
+// status is "starting", "running" or "stopped". When stopped, the others are set, see
+// getCallStack(), readVariables() and readRegisters()
 export const sigDebug = signal(null);
 
 // { cpu, mcu, lines, frames, variables, close }: see openCpu(), lines.js. close()
@@ -316,16 +317,34 @@ export function toggleBreakpoint(sigState, path, line) {
   operate(sigState, (current) => applyBreakpoints(sigState, current));
 }
 
+// Read registers of the open peripherals, if the CPU is stopped
+async function showRegisters(sigState, { mcu }) {
+  if (sigDebug.value.status !== "stopped") return;
+  const registers = await readRegisters(mcu, sigState.value);
+  sigDebug.value = { ...sigDebug.value, registers };
+}
+
+// Open or close a peripheral, or a register: "GPIOA" or "GPIOA.MODER"
+export function togglePeripheral(sigState, name) {
+  const old = sigState.value.openPeripherals ?? {};
+  sigState.value = { ...sigState.value, openPeripherals: { ...old, [name]: !old[name] } };
+  if (!old[name]) operate(sigState, (current) => showRegisters(sigState, current));
+}
+
 // The CPU has stopped: find out where, and show that place in the editor
-async function showPlace(sigState, { cpu, mcu, lines, frames, variables }) {
+async function showPlace(sigState, current) {
+  const { cpu, mcu, lines, frames } = current;
   await cpu.restoreBreakpoints();
   const stack = await getCallStack(cpu, mcu, lines, frames);
   const { addr, path, line, name } = stack[0];
-  sigDebug.value = { status: "stopped", stack, variables: await readVariables(mcu, variables) };
+  const variables = await readVariables(mcu, current.variables);
+  const { registers } = sigDebug.value; // Shown until the new ones are read
+  sigDebug.value = { status: "stopped", stack, variables, registers };
   const isKnown = path in (sigState.value.files ?? {});
   if (isKnown) sigState.value = { ...sigState.value, file: path, moveTo: null };
   const place = isKnown ? `${path}:${line}` : `0x${addr.toString(16)}`;
   appendLog(sigState, `Stopped at ${place}, ${name}`);
+  await showRegisters(sigState, current);
 }
 
 // Check periodically whether the running CPU has stopped at a breakpoint
@@ -342,11 +361,71 @@ async function watch(sigState, current) {
     } catch (err) {
       if (++errors < 5) continue; // Can be temporary, when the MCU is being reset
       if (session !== current) return;
-      session = null;
-      sigDebug.value = null;
+      endSession(sigState);
       await current.close();
       showError(sigState, `Debugger disconnected: ${err.message}`);
     }
+  }
+}
+
+// Remember that we are debugging, for resumeDebug()
+const setDebugging = (sigState, isDebugging) =>
+  (sigState.value = { ...sigState.value, isDebugging });
+
+function endSession(sigState) {
+  session = null;
+  sigDebug.value = null;
+  setDebugging(sigState, false);
+}
+
+// Build the firmware and connect to the MCU. Return a session, or null if the build has
+// failed. connect: flashFirmware() or attachFirmware()
+async function openSession(sigState, connect) {
+  const log = (line) => appendLog(sigState, line);
+  let info = null; // Debug info of the firmware, see lines.js
+  const getFirmware = async () => {
+    const bin = await buildProject(sigState);
+    if (!bin) return null;
+    const elf = sigState.value.files["firmware.elf"];
+    if (!elf) throw new Error("no firmware.elf");
+    info = await getDebugInfo(elf);
+    return bin;
+  };
+  const options = { ...getPortOptions(sigState), isDebug: true };
+  const target = await connect(getFirmware, sigState.value.micro, log, options);
+  if (!target) return null;
+  try {
+    const cpu = await openCpu(target.mcu);
+    const variables = info.variables.filter((x) => isSource(sigState, x.path));
+    await target.mcu.write32(DEMCR, 0); // Do not halt if the firmware resets the MCU
+    return { cpu, mcu: target.mcu, ...info, variables, close: target.close };
+  } catch (err) {
+    await target.close();
+    throw err;
+  }
+}
+
+// Continue debugging after the page was refreshed. The MCU keeps its state: it is stopped
+// or running, and breakpoints are set
+export async function resumeDebug(sigState) {
+  if (!sigState.value.isDebugging || sigDebug.value) return;
+  sigDebug.value = { status: "starting" };
+  let current = null;
+  try {
+    appendLog(sigState, "The page was refreshed, continuing to debug");
+    current = await openSession(sigState, attachFirmware);
+    if (!current) return endSession(sigState); // Build has failed
+    const isHalted = await current.cpu.isHalted();
+    if (isHalted) await current.cpu.halt(); // The page could be refreshed during a step
+    await applyBreakpoints(sigState, current);
+    session = current;
+    if (isHalted) await showPlace(sigState, current);
+    else sigDebug.value = { status: "running" };
+    watch(sigState, current);
+  } catch (err) {
+    endSession(sigState);
+    await current?.close();
+    showError(sigState, `Cannot continue debugging: ${err.message}`);
   }
 }
 
@@ -355,29 +434,12 @@ async function watch(sigState, current) {
 export async function startDebug(sigState) {
   if (sigDebug.value) return;
   sigDebug.value = { status: "starting" };
-  let target = null; // Connection to the MCU, see flashFirmware()
+  let current = null;
   try {
+    current = await openSession(sigState, flashFirmware);
+    if (!current) return endSession(sigState); // Build has failed
+    const { cpu, lines } = current;
     const log = (line) => appendLog(sigState, line);
-    let info = null; // Debug info of the firmware, see lines.js
-    const getFirmware = async () => {
-      const bin = await buildProject(sigState);
-      if (!bin) return null;
-      const elf = sigState.value.files["firmware.elf"];
-      if (!elf) throw new Error("no firmware.elf");
-      info = await getDebugInfo(elf);
-      return bin;
-    };
-    target = await flashFirmware(getFirmware, sigState.value.micro, log, {
-      ...getPortOptions(sigState),
-      isDebug: true,
-    });
-    if (!target) return (sigDebug.value = null); // Build has failed
-
-    const cpu = await openCpu(target.mcu);
-    const { lines } = info;
-    const variables = info.variables.filter((x) => isSource(sigState, x.path));
-    const current = { cpu, mcu: target.mcu, ...info, variables, close: target.close };
-    await target.mcu.write32(DEMCR, 0); // Do not halt if the firmware resets the MCU
     const breakpoints = listBreakpoints(sigState.value);
     const places = breakpoints.map(({ path, line }) => `${path}:${line}`);
     log(`Debugging started, breakpoints: ${places.join(", ") || "none"}`);
@@ -388,11 +450,11 @@ export async function startDebug(sigState) {
     else if ((await cpu.runTo(main, 2000)) === null) log("The firmware did not reach main()");
     session = current;
     sigDebug.value = { status: "running" };
+    setDebugging(sigState, true);
     watch(sigState, current);
   } catch (err) {
-    session = null;
-    sigDebug.value = null;
-    await target?.close();
+    endSession(sigState);
+    await current?.close();
     showError(sigState, `Debug failed: ${err.message}`);
   }
 }
@@ -404,7 +466,7 @@ export async function stopDebug(sigState) {
   session = null;
   await enqueue(current.cpu.release).catch(() => {}); // Fails if unplugged
   await current.close();
-  sigDebug.value = null;
+  endSession(sigState);
   appendLog(sigState, "Debugging stopped, the firmware is running");
 }
 
