@@ -1,7 +1,28 @@
 'use strict';
 import {useRef, useEffect, useLayoutEffect, html} from  './bundle.js';
 
-export function Ace({code, name, readonly = true, onchange, highlightLine, isHidden, showGutter = false, moveToOffset, breakpoints, onbreakpoint}) {
+// Tab and Enter accept a suggestion. If the word is already complete, Enter starts a new line
+ace.require('ace/autocomplete').Autocomplete.prototype.commands.Return = function({completer}) {
+  const {popup, completions} = completer;
+  const isComplete = popup.getData(popup.getRow())?.value === completions.filterText;
+  return !isComplete && completer.insertMatch();
+};
+
+// Suggest what ref.getWords(text) returns, except in comments, strings and numbers
+const makeCompleter = (ref) => ({
+  identifierRegexps: [/\w/],
+  getCompletions(editor, session, pos, prefix, callback) {
+    const type = session.getTokenAt(pos.row, pos.column)?.type;
+    const isWord = /^[A-Za-z_]\w*$/.test(prefix) && !/comment|string/.test(type);
+    if (!isWord || !ref.getWords) return callback(null, []);
+    const text = session.getValue();
+    const end = session.doc.positionToIndex(pos);
+    // The word being typed is not a suggestion
+    callback(null, ref.getWords(text.slice(0, end - prefix.length) + text.slice(end)));
+  },
+});
+
+export function Ace({code, name, readonly = true, onchange, highlightLine, isHidden, showGutter = false, moveToOffset, breakpoints, onbreakpoint, getWords}) {
   const ref = useRef();
 
   // Layout effects run before the next key press. Otherwise, when the user opens
@@ -9,6 +30,7 @@ export function Ace({code, name, readonly = true, onchange, highlightLine, isHid
   useLayoutEffect(function() {
     ref.onchange = onchange;
     ref.onbreakpoint = onbreakpoint;
+    ref.getWords = getWords;
   });
 
   useLayoutEffect(function() {
@@ -27,8 +49,8 @@ export function Ace({code, name, readonly = true, onchange, highlightLine, isHid
         highlightActiveLine: false,
         highlightGutterLine: false,
         theme: 'ace/theme/github_dark',
-        //enableBasicAutocompletion: true,
-        //enableLiveAutocompletion: true,
+        enableLiveAutocompletion: [makeCompleter(ref)],
+        liveAutocompletionThreshold: 2,
         //enableEmmet: true,
         tabSize: 2,
         printMargin: false,

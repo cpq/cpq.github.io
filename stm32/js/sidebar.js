@@ -76,6 +76,34 @@ function DeleteButton({ path, sigState }) {
   <//>`;
 }
 
+// Icons of the files: [name, icon, color]
+const FILE_ICONS = [
+  [/\.c$/, "letter-c", "text-sky-400"],
+  [/\.h$/, "letter-h", "text-violet-400"],
+  [/\.s$/i, "letter-s", "text-rose-400"],
+  [/\.ld$/, "layers", "text-emerald-400"],
+  [/^Makefile$/, "hammer", "text-orange-400"],
+  [/^firmware\./, "chip", "text-teal-400"],
+  [/./, "file", "text-neutral-500"],
+];
+
+const ICON_SIZE = "flex:none; width:0.85rem; height:0.85rem;";
+
+// A line of the tree. Children are icons and a name, they go after the indent guides
+const Row = ({ level, path, isSelected, onclick, sigState, children }) => html`<div
+  class="group flex items-center gap-1.5 h-6 mx-1 pl-1 pr-2 rounded cursor-pointer
+    ${isSelected ? "bg-teal-500/20 text-white" : "hover:bg-neutral-700/60"}
+    ${isGenerated(path) && !isSelected ? "text-neutral-400" : ""}"
+  title=${path}
+  onclick=${onclick}
+>
+  <div class="flex-none self-stretch flex -mr-1.5">
+    ${Array.from({ length: level }, () => html`<span class="ml-[6px] w-[10px] border-l border-neutral-700" />`)}
+  <//>
+  ${children}
+  <${DeleteButton} path=${path} sigState=${sigState} />
+<//>`;
+
 function NewFile({ sigState }) {
   const sigError = useSignal(null);
   const onkeydown = (ev) => {
@@ -84,35 +112,34 @@ function NewFile({ sigState }) {
     sigError.value = ev.key === "Enter" && path ? addFile(sigState, path) : null;
     if (!sigError.value) ev.target.value = "";
   };
-  return html`<div class="px-2 pt-1">
-    <input
-      type="text"
-      class="w-full bg-transparent outline-none placeholder:text-neutral-600"
-      placeholder="new file"
-      aria-label="New file name"
-      spellcheck="false"
-      oninput=${() => (sigError.value = null)}
-      onkeydown=${onkeydown}
-    />
-    ${sigError.value && html`<div class="text-xs text-red-400">${sigError.value}<//>`}
+  return html`<div>
+    <label class="flex items-center gap-1.5 h-6 mx-1 pl-[22px] pr-2 rounded cursor-text text-neutral-600
+      hover:text-neutral-400 focus-within:bg-neutral-700/60 focus-within:text-neutral-400">
+      <${Icon} name="plus" css=${ICON_SIZE} />
+      <input
+        type="text"
+        class="flex-1 min-w-0 bg-transparent outline-none text-slate-200 placeholder:text-neutral-600"
+        placeholder="new file"
+        aria-label="New file name"
+        spellcheck="false"
+        oninput=${() => (sigError.value = null)}
+        onkeydown=${onkeydown}
+      />
+    <//>
+    ${sigError.value && html`<div class="pl-[46px] text-xs text-red-400">${sigError.value}<//>`}
   <//>`;
 }
 
 function File({ name, path, level, sigState }) {
   const isSelected = sigState.value.file === path;
+  const [, icon, color] = FILE_ICONS.find(([re]) => re.test(name));
   // Click on the selected file closes it
   const onclick = () => {
     sigState.value = { ...sigState.value, file: isSelected ? "" : path, moveTo: null };
   };
-  return html` <div
-    class="group flex items-center justify-between gap-2 pr-3 cursor-pointer ${isSelected
-      ? "bg-neutral-700"
-      : ""}"
-    style=${`padding-left:${8 + level * 14}px`}
-    onclick=${onclick}
-  >
-    <span>${name}<//>
-    <${DeleteButton} path=${path} sigState=${sigState} />
+  return html`<${Row} ...${{ level, path, isSelected, onclick, sigState }}>
+    <${Icon} name=${icon} classes="ml-[18px] ${color}" css="${ICON_SIZE} stroke-width:3px" />
+    <span class="flex-1 min-w-0 truncate">${name}<//>
   <//>`;
 }
 
@@ -125,13 +152,18 @@ function Folder({ name, node, path, level, sigState }) {
     };
   };
   return html`
-    <div
-      class="group flex items-center justify-between gap-2 pr-3 cursor-pointer font-semibold text-neutral-300"
-      style=${`padding-left:${8 + level * 14}px`}
-      onclick=${onclick}
-    >
-      <span><span class="font-mono">${isOpen ? "[-]" : "[+]"}<//> ${name}/<//>
-      <${DeleteButton} path=${path} sigState=${sigState} />
+    <${Row} ...${{ level, path, onclick, sigState }}>
+      <${Icon}
+        name="chevron-right"
+        classes="text-neutral-500 transition-transform ${isOpen ? "rotate-90" : ""}"
+        css="flex:none; width:12px; height:0.6rem; stroke-width:4px"
+      />
+      <${Icon}
+        name=${isOpen ? "tree-folder-open" : "tree-folder"}
+        classes=${isGenerated(path) ? "text-neutral-500" : "text-amber-400"}
+        css="${ICON_SIZE} fill:currentColor; fill-opacity:0.25"
+      />
+      <span class="flex-1 min-w-0 truncate ${isGenerated(path) ? "" : "text-amber-100"}">${name}<//>
     <//>
     ${isOpen ? h(Tree, { node, level: level + 1, base: path, sigState }) : null}
   `;

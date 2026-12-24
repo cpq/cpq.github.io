@@ -6,7 +6,8 @@
 }
 
 .ace-container .ace_gutter {
-  background: transparent;
+  background: rgba(255, 255, 255, 0.04); /* A bit lighter than the text area */
+  color: #666; /* Line numbers */
 }
 
 /* Breakpoints: a red dot to the left of the line number */

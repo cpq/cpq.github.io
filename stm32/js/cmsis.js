@@ -1,7 +1,7 @@
 import { getMicro } from "./micro.js";
 
 const DB_NAME = "stm32-cmsis-cache";
-const DB_VERSION = 2;
+const DB_VERSION = 4; // Increase when paths of the cached files change
 const STORE = "extracted";
 const CORE_VERSION = "5.9.0";
 
@@ -9,9 +9,9 @@ function openDb() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
-      if (!req.result.objectStoreNames.contains(STORE)) {
-        req.result.createObjectStore(STORE);
-      }
+      const db = req.result;
+      if (db.objectStoreNames.contains(STORE)) db.deleteObjectStore(STORE);
+      db.createObjectStore(STORE);
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -44,7 +44,7 @@ function writeCachedFiles(key, files) {
 }
 
 function shouldExtract(spec, name) {
-  return spec.mount === "cmsis_core"
+  return spec.mount === "cmsis_arm"
     ? name.startsWith("CMSIS/Core/Include/")
     : name.startsWith("Include/") || name.startsWith("Source/Templates/");
 }
@@ -107,12 +107,12 @@ function repoSpecs(micro, board) {
   return [
     {
       key: `ARM-software/CMSIS_5@${CORE_VERSION}`,
-      mount: "cmsis_core",
+      mount: "cmsis_arm",
       url: `cmsis/CMSIS_5-${CORE_VERSION}.zip`,
     },
     {
       key: `STMicroelectronics/cmsis_device_${m.series}@${m.cmsis_repo_version}`,
-      mount: `cmsis_${m.series}`,
+      mount: "cmsis_stm32",
       url: `cmsis/cmsis_device_${m.series}-${m.cmsis_repo_version}.zip`,
     },
   ];

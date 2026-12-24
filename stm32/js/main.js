@@ -12,6 +12,7 @@ import { SnapPanel } from "./panel.js";
 import { DebugPanel } from "./debugpanel.js";
 import { sigDebug, toggleBreakpoint } from "./debug.js";
 import { shiftLines } from "./lines.js";
+import { getWords } from "./complete.js";
 import { ConnectButton } from "./serial.js";
 import { addEntries, appendLog } from "./log.js";
 
@@ -89,6 +90,7 @@ function Editor({sigState}) {
     showGutter=${!isBinary}
     breakpoints=${isSource ? breakpoints : null}
     onbreakpoint=${isSource ? (line) => toggleBreakpoint(sigState, file, line) : null}
+    getWords=${isSource ? (text) => getWords({ ...files, [file]: text }, sigState.value.micro) : null}
     highlightLine=${stop?.path === file ? stop.line - 1 : null}
     moveToOffset=${moveTo?.path === file ? moveTo : null}
   />
@@ -145,6 +147,13 @@ function loadState() {
   const state = JSON.parse(localStorage.getItem("stm32_state") || "{}");
   // Older versions stored logs as strings
   if (typeof state.logs?.[0] === "string") state.logs = addEntries([], state.logs);
+  // cmsis_arm/ was cmsis_core/, cmsis_stm32/ was cmsis_h5/, cmsis_f7/, etc
+  const makefile = state.files?.Makefile;
+  if (makefile) {
+    state.files.Makefile = makefile
+      .replaceAll("cmsis_core", "cmsis_arm")
+      .replace(/cmsis_[fh]\d\b/g, "cmsis_stm32");
+  }
   return state;
 }
 
