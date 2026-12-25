@@ -1,12 +1,14 @@
 // Copyright (c) 2022-2025 Cesanta Software Limited
-// Datasheet: RM0468, devboard manual: UM2407
+// Datasheet: RM0468 (H72x, H73x), RM0433 (H742, H743, H750, H753), RM0399 (H745,
+// H747, H755, H757), devboard manual: UM2407. Sections below refer to RM0468
 // https://www.st.com/resource/en/reference_manual/rm0468-stm32h723733-stm32h725735-and-stm32h730-value-line-advanced-armbased-32bit-mcus-stmicroelectronics.pdf
 // https://www.st.com/resource/en/user_manual/um2407-stm32h7-nucleo144-boards-mb1364-stmicroelectronics.pdf
 // Alternate functions: https://www.st.com/resource/en/datasheet/stm32h723.pdf
 
 #pragma once
 
-#include <stm32${MCU_SERIES}${MCU_FAMILY}xx.h>
+#define CORE_CM7  // Chips with two cores have M4, too
+#include <${MCU_DEVICE}.h>
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -42,6 +44,12 @@ extern uint32_t SystemCoreClock;
   PIN('G', 13) /* ETH_TXD0 */
 #endif
 
+// Power supply of the CPU core, on chips with SMPS. It depends on the board:
+// PWR_CR3_SMPSEN if SMPS powers the core directly, PWR_CR3_LDOEN if LDO does
+#if defined(PWR_CR3_SMPSEN) && !defined(HAL_PWR_SUPPLY)
+#define HAL_PWR_SUPPLY PWR_CR3_SMPSEN
+#endif
+
 // System clock (2.1, Figure 1; 8.5, Figure 45; 8.5.5, Figure 47; 8.5.6, Figure
 // 49; 8.5.8 Table 56; datasheet) CPU_FREQUENCY <= 550 MHz; hclk = CPU_FREQUENCY
 // / HAL_HPRE ; hclk <= 275 MHz; APB clocks <= 137.5 MHz. D1 domain bus matrix (and
@@ -57,8 +65,16 @@ enum {
   HAL_D3PPRE = 4
 };
 // PLL1_P: odd division factors are not allowed (8.7.12) (except for '1')
+#ifdef SYSCFG_PWRCR_ODEN
+// H74x, H75x: 400 MHz. It suits all chip revisions, powered by LDO or SMPS
+enum { PLL1_HSI = 64, PLL1_M = 32, PLL1_N = 400, PLL1_P = 2 };
+#define HAL_FLASH_LATENCY 0x22  // WRHIGHFREQ LATENCY
+#define HAL_PWR_VOS 3           // VOS1
+#else
 enum { PLL1_HSI = 64, PLL1_M = 32, PLL1_N = 225, PLL1_P = 1 };
 #define HAL_FLASH_LATENCY 0x33  // WRHIGHFREQ LATENCY
+#define HAL_PWR_VOS 0           // VOS0
+#endif
 #define SYS_FREQUENCY ((PLL1_HSI * PLL1_N / PLL1_M / PLL1_P / HAL_D1CPRE) * 1000000)
 #define AHB_FREQUENCY (SYS_FREQUENCY / HAL_HPRE)
 #define APB2_FREQUENCY (AHB_FREQUENCY / (BIT(HAL_D2PPRE2 - 3)))
@@ -154,6 +170,7 @@ static inline uint8_t hal_uart_read_byte(USART_TypeDef *uart) {
 // Enable at SystemInit. (STM32CubeMX) It won't work with a 275MHz (AHB)
 static inline void hal_rng_init(void) {
   RCC->AHB2ENR |= RCC_AHB2ENR_RNGEN;  // Enable RNG AHB clock (hal_rng_hclk)
+#ifdef RNG_CR_CONDRST
   // 39.6.2 Table 320 init
   RNG->CR = RNG_CR_CONDRST | (0x0F << RNG_CR_RNG_CONFIG1_Pos) |
             (0 << RNG_CR_RNG_CONFIG2_Pos) | (0xD << RNG_CR_RNG_CONFIG3_Pos);
@@ -161,6 +178,7 @@ static inline void hal_rng_init(void) {
   RNG->HTCR = 0xaa74;
   RNG->CR &= ~RNG_CR_CONDRST ;
   while(RNG->CR & RNG_CR_CONDRST) hal_spin(1); // 39.7.1
+#endif
   RNG->CR |= RNG_CR_RNGEN;  // Enable RNG
 }
 
@@ -181,6 +199,7 @@ static inline void hal_ethernet_init(void) {
   NVIC_EnableIRQ(ETH_IRQn);                     // Setup Ethernet IRQ handler
   CLRSET(SYSCFG->PMCR, 7 << 21, 4 << 21);      // Use RMII (12.3.1)
   RCC->AHB1ENR |= BIT(15) | BIT(16) | BIT(17);  // Enable Ethernet clocks
+  RCC->AHB2ENR |= BIT(29) | BIT(30);            // Enable SRAM1, SRAM2: .eth_ram
 }
 
 static inline unsigned int hal_div2prescval(unsigned int div) {
@@ -207,9 +226,13 @@ static inline void hal_system_init(void) {
 static inline void hal_clock_init(void) {
   hal_system_init();  // Enable FPU
 
+#ifdef HAL_PWR_SUPPLY
+  CLRSET(PWR->CR3, 7, HAL_PWR_SUPPLY);         // both SMPS and LDO are on after reset
+#else
   PWR->CR3 |= BIT(1);                          // select LDO (reset value)
+#endif
   while ((PWR->CSR1 & BIT(13)) == 0) hal_spin(1);  // ACTVOSRDY
-  PWR->D3CR &= ~(BIT(15) | BIT(14));           // Select VOS0
+  CLRSET(PWR->D3CR, 3 << 14, HAL_PWR_VOS << 14);   // Select voltage scaling
   while ((PWR->D3CR & BIT(13)) == 0) hal_spin(1);  // VOSRDY
   CLRSET(
       RCC->D1CFGR, (0x0F << 8) | (7 << 4) | (0x0F << 0),

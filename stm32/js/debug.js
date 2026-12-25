@@ -13,7 +13,10 @@ const DHCSR = 0xe000edf0; // Halting control and status
 const DCRSR = 0xe000edf4, DCRDR = 0xe000edf8; // CPU register number, and its value
 const DEMCR = 0xe000edfc;
 const FP_CTRL = 0xe0002000, FP_COMP = 0xe0002008; // Hardware breakpoints
+const CFSR = 0xe000ed28, HFSR = 0xe000ed2c; // Reasons of a crash
+const MMFAR = 0xe000ed34, BFAR = 0xe000ed38; // Address that has caused it
 const SP = 13, LR = 14, PC = 15; // Stack pointer, return address, program counter
+const XPSR = 16; // Has the number of the interrupt being handled
 const PSP = 18; // Stack pointer of tasks. SP is the one in use
 const MAX_FRAMES = 50;
 const MAX_BYTES = 16; // Show only the beginning of long variables
@@ -21,6 +24,23 @@ const MAX_BYTES = 16; // Show only the beginning of long variables
 // DHCSR values. Interrupts are masked for a step, otherwise it ends up in a handler
 const RUN = 0xa05f0001, HALT = 0xa05f0003, MASK = 0xa05f000b, STEP = 0xa05f000d;
 const EXIT = 0xa05f0000; // Run, and leave debug mode
+const CATCH_FAULTS = 0x7f0; // DEMCR value: halt when the firmware crashes, but not after a reset
+
+// Bits of CFSR, and what they mean
+const CRASHES = [
+  [0x101, "jump to an address that has no code"],
+  [0x2, "access to a protected address"],
+  [0x200, "access to an invalid address"],
+  [0x400, "write to an invalid address, done shortly before"],
+  [0x3838, "no valid memory for the stack"],
+  [0x10000, "unknown instruction"],
+  [0x20000, "jump to a wrong address, for example to a null function pointer"],
+  [0x40000, "wrong return from an interrupt"],
+  [0x80000, "the FPU is not enabled"],
+  [0x100000, "stack overflow"],
+  [0x1000000, "unaligned access"],
+  [0x2000000, "division by zero"],
+];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -54,6 +74,12 @@ export async function openCpu(mcu) {
     async halt() {
       await mcu.write32(DHCSR, HALT);
       await waitBit(17, "halt");
+    },
+
+    // Is the halted CPU in a fault handler. They have numbers from 3 to 7
+    async isCrashed() {
+      const number = (await cpu.readRegister(XPSR)) & 511;
+      return number >= 3 && number <= 7;
     },
 
     async readRegister(n) {
@@ -127,10 +153,24 @@ export async function openCpu(mcu) {
   return cpu;
 }
 
+// If the firmware has crashed, return the reason as text, otherwise null
+export async function readCrash(cpu, mcu) {
+  if (!(await cpu.isCrashed())) return null;
+  const hex = (x) => `0x${x.toString(16)}`;
+  const status = await mcu.read32(CFSR);
+  const reasons = CRASHES.filter(([bits]) => status & bits).map(([, text]) => text);
+  if ((await mcu.read32(HFSR)) & 2) reasons.push("cannot read the interrupt table");
+  if (!reasons.length) reasons.push("unknown reason");
+  if (status & 0x80) reasons.push(`address ${hex(await mcu.read32(MMFAR))}`);
+  if (status & 0x8000) reasons.push(`address ${hex(await mcu.read32(BFAR))}`);
+  return `${reasons.join("; ")}; stack pointer ${hex(await cpu.readRegister(SP))}`;
+}
+
 // Return the call stack of the halted CPU: a list of { addr, name, path, line }, the
 // current function is the first. mcu: access to its memory. Tables: see lines.js
 export async function getCallStack(cpu, mcu, lines, frames) {
   const read = (addr) => mcu.read32(addr).catch(() => 0); // Fails if the stack is damaged
+  const isCode = (addr) => addr >= lines[0].addr && addr <= lines.at(-1).addr;
   const regs = {};
   for (let i = 4; i <= PC; i++) regs[i] = await cpu.readRegister(i);
   const stack = [];
@@ -161,13 +201,13 @@ export async function getCallStack(cpu, mcu, lines, frames) {
       regs[PC] = await read(sp + 24);
       const xpsr = await read(sp + 28);
       regs[SP] = sp + (ret & 16 ? 32 : 104) + (xpsr & 512 ? 4 : 0);
-      isExact = true;
+      isExact = isCode(regs[PC]);
+      if (!isExact) regs[PC] = regs[LR] - (regs[LR] & 1); // A wrong jump: show where from
     } else {
       regs[PC] = ret - (ret & 1);
       isExact = false;
     }
-    const isCode = regs[PC] >= lines[0].addr && regs[PC] <= lines.at(-1).addr;
-    if (!isCode) break;
+    if (!isCode(regs[PC])) break;
   }
   return stack;
 }
@@ -212,6 +252,7 @@ export async function stepLine({ cpu, mcu, lines, frames }, isInto, isSource, ms
     const isCall = ret - 1 === last + 2 || ret - 1 === last + 4;
     const isEntered = at.pc === at.start && (isCall || at.start !== from.start);
     last = at.pc;
+    if (isEntered && ret >= 0xffffff00 && (await cpu.isCrashed())) return true;
     if (isEntered && isInto && isSource(at.path)) return true;
     if (isEntered && ret < 0xffffff00) {
       last = ret - (ret & 1);
@@ -256,9 +297,9 @@ export async function readVariables(mcu, variables) {
   return result;
 }
 
-// State of the debugger, null when not debugging: { status, stack, variables, registers }.
-// status is "starting", "running" or "stopped". When stopped, the others are set, see
-// getCallStack(), readVariables() and readRegisters()
+// State of the debugger, null when not debugging: { status, stack, variables, registers,
+// crash }. status is "starting", "running" or "stopped". When stopped, the others are set,
+// see getCallStack(), readVariables(), readRegisters() and readCrash()
 export const sigDebug = signal(null);
 
 // { cpu, mcu, lines, frames, variables, close }: see openCpu(), lines.js. close()
@@ -329,11 +370,12 @@ async function showRegisters(sigState, { mcu }) {
   sigDebug.value = { ...sigDebug.value, registers };
 }
 
-// Open or close a peripheral, or a register: "GPIOA" or "GPIOA.MODER"
+// Open or close a peripheral, or a register: "GPIOA" or "GPIOA.MODER". Return a promise when
+// its registers are going to be read
 export function togglePeripheral(sigState, name) {
   const old = sigState.value.openPeripherals ?? {};
   sigState.value = { ...sigState.value, openPeripherals: { ...old, [name]: !old[name] } };
-  if (!old[name]) operate(sigState, (current) => showRegisters(sigState, current));
+  if (!old[name]) return operate(sigState, (current) => showRegisters(sigState, current));
 }
 
 // The CPU has stopped: find out where, and show that place in the editor
@@ -341,14 +383,20 @@ async function showPlace(sigState, current) {
   const { cpu, mcu, lines, frames } = current;
   await cpu.restoreBreakpoints();
   const stack = await getCallStack(cpu, mcu, lines, frames);
-  const { addr, path, line, name } = stack[0];
+  const crash = await readCrash(cpu, mcu);
+  // After a crash the CPU is in a fault handler, show the project's code that has crashed
+  const top = crash && stack.slice(1).find((x) => isSource(sigState, x.path));
+  // Default handlers of all interrupts are the same code, its name can be of any of them
+  if (crash && !isSource(sigState, stack[0].path)) stack[0].name = "fault handler";
+  const { addr, path, line, name } = top || stack[0];
   const variables = await readVariables(mcu, current.variables);
   const { registers } = sigDebug.value; // Shown until the new ones are read
-  sigDebug.value = { status: "stopped", stack, variables, registers };
-  const isKnown = path in (sigState.value.files ?? {});
+  sigDebug.value = { status: "stopped", stack, variables, registers, crash };
+  const isKnown = path in (sigState.value.files ?? {}) && (top || !crash);
   if (isKnown) sigState.value = { ...sigState.value, file: path, moveTo: null };
   const place = isKnown ? `${path}:${line}` : `0x${addr.toString(16)}`;
-  appendLog(sigState, `Stopped at ${place}, ${name}`);
+  if (!crash) appendLog(sigState, `Stopped at ${place}, ${name}`);
+  else appendLog(sigState, `Crashed${top ? ` at ${place}, ${name}` : ""}: ${crash}`);
   await showRegisters(sigState, current);
 }
 
@@ -402,7 +450,7 @@ async function openSession(sigState, connect) {
   try {
     const cpu = await openCpu(target.mcu);
     const variables = info.variables.filter((x) => isSource(sigState, x.path));
-    await target.mcu.write32(DEMCR, 0); // Do not halt if the firmware resets the MCU
+    await target.mcu.write32(DEMCR, CATCH_FAULTS);
     return { cpu, mcu: target.mcu, ...info, variables, close: target.close };
   } catch (err) {
     await target.close();
@@ -475,10 +523,20 @@ export async function stopDebug(sigState) {
   appendLog(sigState, "Debugging stopped, the firmware is running");
 }
 
+// The firmware has crashed, and it has no fault handler of its own. Then the CPU can only
+// run an infinite loop. Tell that to the user
+function isDead(sigState) {
+  const { crash, stack } = sigDebug.value;
+  if (!crash || isSource(sigState, stack[0].path)) return false;
+  appendLog(sigState, "The firmware has crashed and cannot continue, stop debugging and start again");
+  return true;
+}
+
 // Pause the running CPU, or let the stopped one run
 export const pauseOrContinue = (sigState) =>
   operate(sigState, async (current) => {
     if (sigDebug.value.status === "stopped") {
+      if (isDead(sigState)) return;
       await current.cpu.resume();
       sigDebug.value = { status: "running" };
     } else {
@@ -490,7 +548,7 @@ export const pauseOrContinue = (sigState) =>
 // Go to the next source line. isInto: enter functions, see stepLine()
 export const step = (sigState, isInto) =>
   operate(sigState, async (current) => {
-    if (sigDebug.value.status !== "stopped") return;
+    if (sigDebug.value.status !== "stopped" || isDead(sigState)) return;
     if (await stepLine(current, isInto, (path) => isSource(sigState, path))) await showPlace(sigState, current);
     else sigDebug.value = { status: "running" }; // See watch()
   });

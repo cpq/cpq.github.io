@@ -1,10 +1,11 @@
-// Right panel: debugger and peripherals
+// Right panel: debugger, peripherals and AI agent
 
+import { AgentPanel, AgentTitle } from "./agentpanel.js";
 import { html } from "./bundle.js";
 import { Caret } from "./controls.js";
 import { listBreakpoints, sigDebug, togglePeripheral } from "./debug.js";
 import { getMicro } from "./micro.js";
-import { PanelTitle, SnapPanel } from "./panel.js";
+import { Panels } from "./panel.js";
 import { formatBits, formatField, getPeripherals } from "./periph.js";
 
 // Show the given line in the editor
@@ -32,8 +33,9 @@ function Row({ sigState, name, value, path, line, addr }) {
   <//>`;
 }
 
-// Variables, calls or breakpoints
-const Rows = ({ sigState, list }) => html`<div class="flex-grow min-h-0 overflow-auto">
+// Variables, calls or breakpoints. error: text to show above them
+const Rows = ({ sigState, list, error }) => html`<div class="flex-grow min-h-0 overflow-auto">
+  ${error && html`<div class="px-3 pb-1 text-xs text-red-400">${error}<//>`}
   ${list.map((x) => html`<${Row} sigState=${sigState} ...${x} />`)}
 <//>`;
 
@@ -116,25 +118,26 @@ function Peripherals({ sigState }) {
   <//>`;
 }
 
-// Each section below the peripherals is a panel. A size is percent of what is left above
-// the panels that come after it, so by default these three get 20 percent each
+// Sections of the right panel, from top to bottom
 export function DebugPanel({ sigState }) {
-  const { stack = [], variables = [] } = sigDebug.value ?? {};
-  const section = (name, title, defaultSize, list, above) => html`<${SnapPanel}
-    sigState=${sigState}
-    name=${name}
-    side="bottom"
-    defaultSize=${defaultSize}
-    title=${title}
-    panel=${html`<${Rows} sigState=${sigState} list=${list} />`}
-  >${above}<//>`;
-  const peripherals = html`
-    <${PanelTitle}>Peripherals<${ManualLink} sigState=${sigState} /><//>
-    <${Peripherals} sigState=${sigState} />
-  `;
+  const { stack = [], variables = [], crash } = sigDebug.value ?? {};
+  const section = (name, title, list, error) => (
+    { name, title, size: 12, content: html`<${Rows} sigState=${sigState} list=${list} error=${error} />` });
   return html`<div class="flex-grow min-h-0 flex flex-col bg-panel">
-    ${section("breakpointsPanel", "Breakpoints", 20, listBreakpoints(sigState.value),
-      section("stackPanel", "Call stack", 25, stack,
-        section("variablesPanel", "Variables", 33, variables, peripherals)))}
+    <${Panels} sigState=${sigState} panels=${[
+      {
+        title: html`Peripherals<${ManualLink} sigState=${sigState} />`,
+        content: html`<${Peripherals} sigState=${sigState} />`,
+      },
+      section("debugVariables", "Variables", variables),
+      section("debugStack", "Call stack", stack, crash && `Crashed: ${crash}`),
+      section("debugBreakpoints", "Breakpoints", listBreakpoints(sigState.value)),
+      {
+        name: "debugAgent",
+        title: html`<${AgentTitle} />`,
+        size: 40,
+        content: html`<${AgentPanel} sigState=${sigState} />`,
+      },
+    ]} />
   <//>`;
 }

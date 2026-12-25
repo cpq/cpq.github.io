@@ -30,6 +30,7 @@ const PROBES = [
 // MCU names by the device ID, to refuse flashing a wrong chip
 const DEVICES = {
   0x449: { name: "STM32F74x/F75x", match: /^f7(45|46|50|56)$/ },
+  0x450: { name: "STM32H74x/H75x", match: /^h7(42|43|45|47|50|53|55|57)$/ },
   0x451: { name: "STM32F76x/F77x", match: /^f7(65|67|69|77|79)$/ },
   0x452: { name: "STM32F72x/F73x", match: /^f7(22|23|30|32|33)$/ },
   0x415: { name: "STM32L47x/L48x", match: /^l4(71|75|76|85|86)$/ },
@@ -37,7 +38,7 @@ const DEVICES = {
   0x461: { name: "STM32L49x/L4Ax", match: /^l4(96|a6)$/ },
   0x462: { name: "STM32L45x/L46x", match: /^l4(51|52|62)$/ },
   0x464: { name: "STM32L41x/L42x", match: /^l4(12|22)$/ },
-  0x483: { name: "STM32H72x/H73x", match: /^h723$/ },
+  0x483: { name: "STM32H72x/H73x", match: /^h7(23|25|30|33|35)$/ },
   0x484: { name: "STM32H56x/H57x", match: /^h563$/ },
 };
 
@@ -62,6 +63,7 @@ function f7Bank(offset, size, unit, first) {
 //   clearErrors: value for the clear register
 //   lock, program, erase, start: values for the control register
 //   block: how many bytes to program at once
+//   bank: optional, flash bank size. Registers of the second bank are 0x100 bytes further
 //   sectors: function, returns a list of { offset, select }. select is
 //     a control register value that selects the sector
 const CONTROLLERS = {
@@ -88,10 +90,13 @@ const CONTROLLERS = {
     key: 0x52002004, status: 0x52002010, control: 0x5200200c, clear: 0x52002014,
     busy: bit(2) + bit(0), errors: 0x3ff * bit(17), clearErrors: 0x7ff * bit(16),
     lock: bit(0), program: bit(5) + bit(1), erase: bit(5) + bit(2), start: bit(7),
-    block: 32,
+    block: 32, bank: 0x100000,
     sectors: async (mcu, m, size) => {
       const count = size / 0x20000;
-      return Array.from({ length: count }, (_, i) => ({ offset: i * 0x20000, select: i * bit(8) }));
+      return Array.from({ length: count }, (_, i) => ({
+        offset: i * 0x20000,
+        select: (i % 8) * bit(8),
+      }));
     },
   },
   h5: {  // RM0481, 7.11
@@ -196,9 +201,8 @@ async function verify(mcu, bin) {
   }
 }
 
-// Erase required sectors, write the firmware, read it back and compare
-async function program(mcu, c, m, bin, log) {
-  const sectors = await c.sectors(mcu, m, m.flash * 1024);
+// Erase given sectors and write bytes [start, end) of the firmware
+async function programBank(mcu, c, sectors, bin, start, end, log) {
   if ((await mcu.read32(c.control)) & c.lock) {
     await mcu.write32(c.key, 0x45670123);
     await mcu.write32(c.key, 0xcdef89ab);
@@ -207,16 +211,15 @@ async function program(mcu, c, m, bin, log) {
   await mcu.write32(c.clear, c.clearErrors);
   await waitReady(mcu, c);
 
-  const used = sectors.filter((sector) => sector.offset < bin.length);
-  log(`Erasing ${used.length} sector(s)`);
-  for (const { select } of used) {
+  log(`Erasing ${sectors.length} sector(s)`);
+  for (const { select } of sectors) {
     await mcu.write32(c.control, c.erase + select);
     await mcu.write32(c.control, c.erase + select + c.start);
     await waitReady(mcu, c);
   }
 
   await mcu.write32(c.control, c.program);
-  for (let i = 0; i < bin.length; i += c.block) {
+  for (let i = start; i < end; i += c.block) {
     if (i > 0 && i % 16384 === 0) log(`Written ${i / 1024} of ${Math.ceil(bin.length / 1024)} KB`);
     const block = new Uint8Array(c.block).fill(0xff);
     block.set(bin.subarray(i, i + c.block));
@@ -229,6 +232,20 @@ async function program(mcu, c, m, bin, log) {
   // the firmware. Writing 1 toggles that flag
   if (c.empty && (await mcu.read32(c.status)) & c.empty) await mcu.write32(c.status, c.empty);
   await mcu.write32(c.control, c.lock);
+}
+
+// Erase required sectors, write the firmware, read it back and compare
+async function program(mcu, c, m, bin, log) {
+  const size = m.flash[0].length * 1024, bank = c.bank ?? size;
+  const sectors = await c.sectors(mcu, m, size);
+  for (let start = 0, shift = 0; start < bin.length; start += bank, shift += 0x100) {
+    const end = Math.min(start + bank, bin.length);
+    const used = sectors.filter(({ offset }) => offset >= start && offset < end);
+    const regs = Object.fromEntries(
+      ["key", "status", "control", "clear"].map((name) => [name, c[name] + shift]),
+    );
+    await programBank(mcu, { ...c, ...regs }, used, bin, start, end, log);
+  }
 
   log("Verifying");
   await verify(mcu, bin);
@@ -327,7 +344,8 @@ export async function flashFirmware(
   const bin = await getFirmware();
   if (bin === null) return;
   if (!bin) throw new Error("no firmware.bin");
-  if (bin.length > m.flash * 1024) throw new Error(`firmware does not fit in ${m.flash} KB`);
+  const size = m.flash[0].length;
+  if (bin.length > size * 1024) throw new Error(`firmware does not fit in ${size} KB`);
   if (isBusy) throw new Error("the debug probe is busy");
   isBusy = true;
   const close = () => closeProbe(dev);

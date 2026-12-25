@@ -122,6 +122,14 @@ function DebugButtons({ sigState, canBuild }) {
   return h(ButtonSet, { buttons });
 }
 
+// Build the project if needed, and flash it
+export function flashProject(sigState) {
+  const log = (line) => appendLog(sigState, line);
+  const getFirmware = () => buildProject(sigState);
+  return flashFirmware(getFirmware, sigState.value.micro, log, getPortOptions(sigState))
+    .catch((err) => showError(sigState, `Flash failed: ${err.message}`));
+}
+
 export function Toolbar({ sigState }) {
   const files = sigState.value.files ?? {};
   const isUpToDate = isBuilt(sigState.value);
@@ -131,11 +139,7 @@ export function Toolbar({ sigState }) {
 
   const onbuild = () => buildProject(sigState);
 
-  const onflash = () => {
-    const log = (line) => appendLog(sigState, line);
-    return flashFirmware(onbuild, sigState.value.micro, log, getPortOptions(sigState))
-      .catch((err) => showError(sigState, `Flash failed: ${err.message}`));
-  };
+  const onflash = () => flashProject(sigState);
 
   const buildTitle = isUpToDate ? "Build firmware (up to date)"
     : canBuild ? "Build firmware"

@@ -21,7 +21,7 @@ function makeTree(paths) {
 
 // Create an empty file and open it. "/" in the path makes folders. If the file exists,
 // just open it. Return an error message, or null
-function addFile(sigState, path) {
+export function addFile(sigState, path) {
   const { files = {}, openDirs = {} } = sigState.value;
   const parts = path.split("/");
   const dirs = parts.slice(1).map((_, i) => parts.slice(0, i + 1).join("/"));

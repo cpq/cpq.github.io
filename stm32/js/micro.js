@@ -8,6 +8,39 @@ export const Boards = [
 // Reference manuals describe registers. Micros has their file names, by MCU family
 const MANUALS_URL = "https://www.st.com/resource/en/reference_manual";
 
+// ram and flash of an MCU are either a size in KB, or a list of regions with lengths in KB.
+// Data, heap and stack go to the first RAM region. Others get a section in link.ld each,
+// for variables with __attribute__((section(".dtcm"))), where .dtcm is the region name.
+// eth is set for MCUs with Ethernet. Its region is the RAM for .eth_ram, for Ethernet DMA
+
+// DMA1, DMA2 and Ethernet can't use dtcm. sram needs its clock enabled before use
+const makeH7Ram = (axi, sram) => [
+  { name: "axi", origin: 0x24000000, length: axi },
+  { name: "dtcm", origin: 0x20000000, length: 128 },
+  { name: "sram", origin: 0x30000000, length: sram },
+];
+const H72_RAM = makeH7Ram(320, 32);
+const H742_RAM = makeH7Ram(384, 48);
+const H74_RAM = makeH7Ram(512, 288);
+
+// Two flash banks. Chips with 1 MB have a gap between them. Dual core chips start
+// the M4 core from the second one, so firmware for the M7 core must not go there
+const makeH7Flash = (length) => [
+  { name: "flash", origin: 0x08000000, length },
+  { name: "flash2", origin: 0x08100000, length },
+];
+const H74_FLASH_1MB = makeH7Flash(512);
+const H74_FLASH_DUAL_CORE = makeH7Flash(1024);
+
+const L47_RAM = [
+  { name: "sram1", origin: 0x20000000, length: 96 },
+  { name: "sram2", origin: 0x10000000, length: 32 },
+];
+const L49_RAM = [
+  { name: "sram1", origin: 0x20000000, length: 256 },
+  { name: "sram2", origin: 0x10000000, length: 64 },
+];
+
 export const Micros = {
   f0: { arch: ["m0"] },
   f1: { arch: ["m3"] },
@@ -40,29 +73,29 @@ export const Micros = {
       32: [{ models: "re,ve,ze,ie", ram: 256, flash: 512 }],
       33: [{ models: "ve,ze,ie", ram: 256, flash: 512 }],
       45: [
-        { models: "ve,ze,ie", ram: 320, flash: 512 },
-        { models: "vg,zg,ig", ram: 320, flash: 1024 },
+        { models: "ve,ze,ie", ram: 320, flash: 512, eth: { region: "ram" } },
+        { models: "vg,zg,ig", ram: 320, flash: 1024, eth: { region: "ram" } },
       ],
       46: [
-        { models: "ve,ze,ie,be,ne", ram: 320, flash: 512 },
-        { models: "vg,zg,ig,bg,ng", ram: 320, flash: 1024 },
+        { models: "ve,ze,ie,be,ne", ram: 320, flash: 512, eth: { region: "ram" } },
+        { models: "vg,zg,ig,bg,ng", ram: 320, flash: 1024, eth: { region: "ram" } },
       ],
-      50: [{ models: "v8,z8,n8", ram: 320, flash: 64 }],
-      56: [{ models: "vg,zg,ig,bg,ng", ram: 320, flash: 1024 }],
+      50: [{ models: "v8,z8,n8", ram: 320, flash: 64, eth: { region: "ram" } }],
+      56: [{ models: "vg,zg,ig,bg,ng", ram: 320, flash: 1024, eth: { region: "ram" } }],
       65: [
-        { models: "vg,zg,ig,bg,ng", ram: 512, flash: 1024 },
-        { models: "vi,zi,ii,bi,ni", ram: 512, flash: 2048 },
+        { models: "vg,zg,ig,bg,ng", ram: 512, flash: 1024, eth: { region: "ram" } },
+        { models: "vi,zi,ii,bi,ni", ram: 512, flash: 2048, eth: { region: "ram" } },
       ],
       67: [
-        { models: "vg,zg,ig,bg,ng", ram: 512, flash: 1024 },
-        { models: "vi,zi,ii,bi,ni", ram: 512, flash: 2048 },
+        { models: "vg,zg,ig,bg,ng", ram: 512, flash: 1024, eth: { region: "ram" } },
+        { models: "vi,zi,ii,bi,ni", ram: 512, flash: 2048, eth: { region: "ram" } },
       ],
       69: [
-        { models: "ig,bg,ng", ram: 512, flash: 1024 },
-        { models: "ii,ai,bi,ni", ram: 512, flash: 2048 },
+        { models: "ig,bg,ng", ram: 512, flash: 1024, eth: { region: "ram" } },
+        { models: "ii,ai,bi,ni", ram: 512, flash: 2048, eth: { region: "ram" } },
       ],
-      77: [{ models: "vi,zi,ii,bi,ni", ram: 512, flash: 2048 }],
-      79: [{ models: "ii,ai,bi,ni", ram: 512, flash: 2048 }],
+      77: [{ models: "vi,zi,ii,bi,ni", ram: 512, flash: 2048, eth: { region: "ram" } }],
+      79: [{ models: "ii,ai,bi,ni", ram: 512, flash: 2048, eth: { region: "ram" } }],
     },
   },
   h7: {
@@ -72,14 +105,48 @@ export const Micros = {
     uart: "USART3",
     uart_pins: "D8,D9", // TX, RX
     leds: "B0",
+    eth: { region: "sram" },
     manuals: {
-      "23": "rm0468-stm32h723733-stm32h725735-and-stm32h730-value-line-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+      "23,25,30,33,35": "rm0468-stm32h723733-stm32h725735-and-stm32h730-value-line-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+      "42,43,50,53": "rm0433-stm32h742-stm32h743753-and-stm32h750-value-line-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+      "45,47,55,57": "rm0399-stm32h745755-and-stm32h747757-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
     },
+    // device is set if CMSIS files are not named after the family. Q is for chips with SMPS
     families: {
       23: [
-        { models: "ve,ze", ram: 564, flash: 512 },
-        { models: "vg,zg", ram: 564, flash: 1024 },
+        { models: "ve,ze", ram: H72_RAM, flash: 512 },
+        { models: "vg,zg", ram: H72_RAM, flash: 1024 },
       ],
+      25: [
+        { models: "ae,ie,re,ve,ze", ram: H72_RAM, flash: 512 },
+        { models: "ag,ig,rg,vg,zg", ram: H72_RAM, flash: 1024 },
+      ],
+      30: [
+        { models: "vb,zb", ram: H72_RAM, flash: 128 },
+        { models: "ab,ib", ram: H72_RAM, flash: 128, device: "stm32h730xxq" },
+      ],
+      33: [{ models: "vg,zg", ram: H72_RAM, flash: 1024 }],
+      35: [{ models: "ag,ig,rg,vg,zg", ram: H72_RAM, flash: 1024 }],
+      42: [
+        { models: "ag,bg,ig,vg,xg,zg", ram: H742_RAM, flash: H74_FLASH_1MB },
+        { models: "ai,bi,ii,vi,xi,zi", ram: H742_RAM, flash: 2048 },
+      ],
+      43: [
+        { models: "ag,bg,ig,vg,xg,zg", ram: H74_RAM, flash: H74_FLASH_1MB },
+        { models: "ai,bi,ii,vi,xi,zi", ram: H74_RAM, flash: 2048 },
+      ],
+      45: [
+        { models: "bg,ig,xg,zg", ram: H74_RAM, flash: H74_FLASH_1MB, device: "stm32h745xg" },
+        { models: "bi,ii,xi,zi", ram: H74_RAM, flash: H74_FLASH_DUAL_CORE },
+      ],
+      47: [
+        { models: "ag,bg,ig,xg", ram: H74_RAM, flash: H74_FLASH_1MB, device: "stm32h747xg" },
+        { models: "ai,bi,ii,xi,zi", ram: H74_RAM, flash: H74_FLASH_DUAL_CORE },
+      ],
+      50: [{ models: "ib,vb,xb,zb", ram: H74_RAM, flash: 128 }],
+      53: [{ models: "ai,bi,ii,vi,xi,zi", ram: H74_RAM, flash: 2048 }],
+      55: [{ models: "bi,ii,xi,zi", ram: H74_RAM, flash: H74_FLASH_DUAL_CORE }],
+      57: [{ models: "ai,bi,ii,xi,zi", ram: H74_RAM, flash: H74_FLASH_DUAL_CORE }],
     }
   },
   h5: {
@@ -89,6 +156,7 @@ export const Micros = {
     uart: "USART3",
     uart_pins: "D8,D9", // TX, RX
     leds: "B0",
+    eth: { region: "ram" },
     manuals: {
       "63": "rm0481-stm32h563h573-and-stm32h562-armbased-32bit-mcus-stmicroelectronics.pdf",
     },
@@ -150,8 +218,6 @@ export const Micros = {
       "12,22,31,32,33,42,43,51,52,62": "rm0394-stm32l41xxx42xxx43xxx44xxx45xxx46xxx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
       "75,76,85,86,96,a6": "rm0351-stm32l47xxx-stm32l48xxx-stm32l49xxx-and-stm32l4axxx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
     },
-    // ram is what follows 0x20000000 without gaps. 47, 48, 49 and 4a have another
-    // 32 or 64 KB at 0x10000000
     families: {
       12: [
         { models: "k8,t8,c8,r8", ram: 40, flash: 64 },
@@ -182,29 +248,29 @@ export const Micros = {
       ],
       62: [{ models: "ce,re,ve", ram: 160, flash: 512 }],
       71: [
-        { models: "re,ve,qe,ze", ram: 96, flash: 512 },
-        { models: "rg,vg,qg,zg", ram: 96, flash: 1024 },
+        { models: "re,ve,qe,ze", ram: L47_RAM, flash: 512 },
+        { models: "rg,vg,qg,zg", ram: L47_RAM, flash: 1024 },
       ],
       75: [
-        { models: "rc,vc", ram: 96, flash: 256 },
-        { models: "re,ve", ram: 96, flash: 512 },
-        { models: "rg,vg", ram: 96, flash: 1024 },
+        { models: "rc,vc", ram: L47_RAM, flash: 256 },
+        { models: "re,ve", ram: L47_RAM, flash: 512 },
+        { models: "rg,vg", ram: L47_RAM, flash: 1024 },
       ],
       76: [
-        { models: "rc,vc", ram: 96, flash: 256 },
-        { models: "re,je,me,ve,qe,ze", ram: 96, flash: 512 },
-        { models: "rg,jg,mg,vg,qg,zg", ram: 96, flash: 1024 },
+        { models: "rc,vc", ram: L47_RAM, flash: 256 },
+        { models: "re,je,me,ve,qe,ze", ram: L47_RAM, flash: 512 },
+        { models: "rg,jg,mg,vg,qg,zg", ram: L47_RAM, flash: 1024 },
       ],
       85: [
-        { models: "jc", ram: 96, flash: 256 },
-        { models: "je", ram: 96, flash: 512 },
+        { models: "jc", ram: L47_RAM, flash: 256 },
+        { models: "je", ram: L47_RAM, flash: 512 },
       ],
-      86: [{ models: "rg,jg,vg,qg,zg", ram: 96, flash: 1024 }],
+      86: [{ models: "rg,jg,vg,qg,zg", ram: L47_RAM, flash: 1024 }],
       96: [
-        { models: "re,ve,qe,ze,ae", ram: 256, flash: 512 },
-        { models: "rg,vg,wg,qg,zg,ag", ram: 256, flash: 1024 },
+        { models: "re,ve,qe,ze,ae", ram: L49_RAM, flash: 512 },
+        { models: "rg,vg,wg,qg,zg,ag", ram: L49_RAM, flash: 1024 },
       ],
-      a6: [{ models: "rg,vg,qg,zg,ag", ram: 256, flash: 1024 }],
+      a6: [{ models: "rg,vg,qg,zg,ag", ram: L49_RAM, flash: 1024 }],
     },
   },
   l4plus: { arch: ["m4f"] },
@@ -217,6 +283,24 @@ export const Micros = {
   wba: { arch: ["m33f"] },
   n6: { arch: ["m55f"] },
 };
+
+// Convert memory size to the list of regions: 128 -> [{ name, origin, length: 128 }]
+const getRegions = (x, name, origin) => (Array.isArray(x) ? x : [{ name, origin, length: x }]);
+
+// Make a line of the MEMORY block in link.ld
+const makeRegion = (r, access) =>
+  `  ${r.name}(${access}) : ORIGIN = 0x${r.origin.toString(16).padStart(8, "0")}, LENGTH = ${r.length}k`;
+
+// Make a section in link.ld for an additional RAM region
+const makeSection = ({ name }) => `
+  /* For variables with __attribute__((section(".${name}"))). Not initialised at startup */
+  .${name} (NOLOAD) : { *(.${name} .${name}.*) } > ${name}`;
+
+// Make a section in link.ld for Ethernet buffers and descriptors. It must go before .bss,
+// because the heap starts after .bss, and can be in the same region
+const makeEthSection = ({ region }) => `
+  /* Place .eth_ram into the ETH DMA accessible region */
+  .eth_ram (NOLOAD) : { *(.eth_ram .eth_ram*) } > ${region}`;
 
 // Convert pin name to the C macro: "B14" -> "PIN('B', 14)"
 const pin = (name) => `PIN('${name[0]}', ${name.slice(1)})`;
@@ -262,10 +346,12 @@ export function getMicro(name, board) {
     series: x[1],
     family: x[2],
     model: x[3],
+    device: m.device ?? `stm32${x[1]}${x[2]}xx`,
     cmsis_repo_version: s.cmsis_repo_version,
     cpu_flags: s.cpu_flags,
-    ram: m.ram,
-    flash: m.flash,
+    ram: getRegions(m.ram, "ram", 0x20000000),
+    flash: getRegions(m.flash, "flash", 0x08000000),
+    eth: m.eth ?? s.eth,
     manual: manual && `${MANUALS_URL}/${manual}`,
     leds: b.leds ?? s.leds,
     uart: b.uart ?? s.uart,
@@ -279,9 +365,16 @@ function expandSubstitutions(text, micro, board) {
   const substitutions = {
     MCU_FAMILY: m.family,
     MCU_SERIES: m.series,
+    MCU_DEVICE: m.device,
     MCU_CFLAGS: m.cpu_flags,
-    MCU_FLASH_SIZE: m.flash,
-    MCU_RAM_SIZE: m.ram,
+    MCU_MEMORY: [
+      ...m.flash.map((r) => makeRegion(r, "rx")),
+      ...m.ram.map((r) => makeRegion(r, "rwx")),
+    ].join("\n"),
+    MCU_FLASH: m.flash[0].name,
+    MCU_RAM: m.ram[0].name,
+    MCU_ETH_SECTION: m.eth ? "\n" + makeEthSection(m.eth) : "",
+    MCU_RAM_SECTIONS: m.ram.slice(1).map((r) => "\n" + makeSection(r)).join(""),
     MCU_CMSIS_REPO_VERSION: m.cmsis_repo_version,
     MCU_MAIN_DEFINES: makeDefinitions(m),
   };

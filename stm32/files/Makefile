@@ -19,7 +19,7 @@ LIBC_CFLAGS ?= -isystem $(shell $(ARMGCC) -print-sysroot)/include
 LIBC_LDFLAGS ?= $(shell $(ARMGCC) -print-file-name=libc.a) $(shell $(ARMGCC) -print-libgcc-file-name)
 
 SOURCES = main.c hal.c
-SOURCES += cmsis_stm32/Source/Templates/gcc/startup_stm32${MCU_SERIES}${MCU_FAMILY}xx.s
+SOURCES += cmsis_stm32/Source/Templates/gcc/startup_${MCU_DEVICE}.s
 
 all: firmware.bin
 

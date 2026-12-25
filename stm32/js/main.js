@@ -8,7 +8,7 @@ import { Button, Tooltip } from "./controls.js";
 import { hexDump } from "./hex.js";
 import { Sidebar } from "./sidebar.js";
 import { Ace} from "./ace.js";
-import { SnapPanel } from "./panel.js";
+import { Panels } from "./panel.js";
 import { DebugPanel } from "./debugpanel.js";
 import { resumeDebug, sigDebug, toggleBreakpoint } from "./debug.js";
 import { shiftLines } from "./lines.js";
@@ -168,36 +168,24 @@ function App() {
     resumeDebug(sigState);
   }, []);
 
+  const middle = html`<${Panels} sigState=${sigState} panels=${[
+    { content: h(Editor, { sigState }) },
+    { name: "console", size: 20, content: h(Console, { sigState }) },
+  ]} />`;
+  const right = html`<${Panels} sigState=${sigState} side="right" panels=${[
+    { content: middle },
+    { name: "debugger", size: 22, content: h(DebugPanel, { sigState }) },
+  ]} />`;
+
   // console.log(sigState.value);
   return html` <div
     class="h-full flex flex-col bg-editor text-ink text-sm"
   >
     <${Toolbar} sigState=${sigState} />
-    <${SnapPanel}
-      sigState=${sigState}
-      name="sidebar"
-      side="left"
-      defaultSize=${17}
-      panel=${h(Sidebar, { sigState })}
-    >
-      <${SnapPanel}
-        sigState=${sigState}
-        name="debugger"
-        side="right"
-        defaultSize=${22}
-        panel=${h(DebugPanel, { sigState })}
-      >
-        <${SnapPanel}
-          sigState=${sigState}
-          name="console"
-          side="bottom"
-          defaultSize=${20}
-          panel=${h(Console, { sigState })}
-        >
-          <${Editor} sigState=${sigState} />
-        <//>
-      <//>
-    <//>
+    <${Panels} sigState=${sigState} side="left" panels=${[
+      { content: right },
+      { name: "sidebar", size: 17, content: h(Sidebar, { sigState }) },
+    ]} />
   <//>`;
 }
 

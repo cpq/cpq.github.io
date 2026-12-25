@@ -1,21 +1,20 @@
 ENTRY(Reset_Handler);
 MEMORY {
-  flash(rx) : ORIGIN = 0x08000000, LENGTH = ${MCU_FLASH_SIZE}k
-  sram(rwx) : ORIGIN = 0x20000000, LENGTH = ${MCU_RAM_SIZE}k
+${MCU_MEMORY}
 }
-_estack     = ORIGIN(sram) + LENGTH(sram);
+_estack     = ORIGIN(${MCU_RAM}) + LENGTH(${MCU_RAM});
 _sstack     = _estack - 16384;  /* Stack limit, MSPLIM. Used by Cortex-M33 */
 
 SECTIONS {
-  .vectors  : { KEEP(*(.isr_vector)) }  > flash
-  .text     : { *(.text* .text.*) }     > flash
-  .rodata   : { *(.rodata*) }           > flash
+  .vectors  : { KEEP(*(.isr_vector)) }  > ${MCU_FLASH}
+  .text     : { *(.text* .text.*) }     > ${MCU_FLASH}
+  .rodata   : { *(.rodata*) }           > ${MCU_FLASH}
 
-  .data : { _sdata = .; *(.first_data) *(.data SORT(.data.*)) _edata = .; } > sram AT > flash
-  _sidata = LOADADDR(.data);
+  .data : { _sdata = .; *(.first_data) *(.data SORT(.data.*)) _edata = .; } > ${MCU_RAM} AT > ${MCU_FLASH}
+  _sidata = LOADADDR(.data);${MCU_ETH_SECTION}
 
-  .bss : { _sbss = .; *(.bss SORT(.bss.*) COMMON) _ebss = .; } > sram
+  .bss : { _sbss = .; *(.bss SORT(.bss.*) COMMON) _ebss = .; } > ${MCU_RAM}
 
   . = ALIGN(8);
-  _end = .;
+  _end = .;${MCU_RAM_SECTIONS}
 }
