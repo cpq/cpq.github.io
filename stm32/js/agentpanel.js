@@ -30,7 +30,12 @@ function Intro() {
         href="https://learn.chatgpt.com/docs/chrome-extension"
       >ChatGPT<//> extension for Chrome, and give it this prompt with your task:
     <//>
-    <${Button} title=${sigIsCopied.value ? "Copied" : "Copy prompt"} onclick=${oncopy} />
+    <${Button}
+      title=${sigIsCopied.value ? "Copied" : "Copy prompt"}
+      icon=${sigIsCopied.value ? "check" : "copy"}
+      classes="w-32"
+      onclick=${oncopy}
+    />
   <//>`;
 }
 

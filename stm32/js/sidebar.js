@@ -3,6 +3,7 @@ import { CMSIS_DIRS, sigLoading } from "./cmsis.js";
 import { isGenerated } from "./build.js";
 import { ButtonSet, Caret, Icon, Indent } from "./controls.js";
 import { sigDebug } from "./debug.js";
+import { MongooseButton } from "./mongoose.js";
 import { update } from "./util.js";
 import { downloadZip, uploadZip } from "./zip.js";
 
@@ -161,7 +162,7 @@ function FileList({ sigState }) {
   const tree = makeTree(files);
   const isLoading = sigLoading.value > 0 && files.length > 0;
   for (const name of isLoading ? CMSIS_DIRS : []) tree.dirs[name] ??= { isLoading };
-  return html` <div class="flex-grow overflow-auto py-2">
+  return html` <div class="flex-grow overflow-auto pt-2 pb-10">
     <${Tree} node=${tree} level=${0} base="" sigState=${sigState} />
     ${files.length > 0 && !sigDebug.value && html`<${NewFile} sigState=${sigState} />`}
   <//>`;
@@ -183,5 +184,6 @@ export function Sidebar({ sigState }) {
   return html` <div class="relative flex-grow min-h-0 flex flex-col bg-panel">
     <${ZipButtons} sigState=${sigState} />
     <${FileList} sigState=${sigState} />
+    <${MongooseButton} sigState=${sigState} />
   <//>`;
 }
