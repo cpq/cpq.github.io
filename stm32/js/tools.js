@@ -16,33 +16,6 @@ const MAX_LOGS = 100;
 
 const countLines = (text) => text.split("\n").length;
 
-// Files changed by Claude: { path: { before, after, lines } }. before: the old text, undefined
-// for a new file. lines: the old breakpoints
-let changes = {};
-export const clearChanges = () => (changes = {});
-
-// The user can undo the changes, if nobody has changed these files after that
-export function canUndo({ files }) {
-  const paths = Object.keys(changes);
-  return paths.length > 0 && !sigDebug.value && paths.every((x) => files[x] === changes[x].after);
-}
-
-// Bring back the files as they were before the changes. Return their names
-export function undoChanges(sigState) {
-  const files = { ...sigState.value.files };
-  const breakpoints = { ...sigState.value.breakpoints };
-  const paths = Object.keys(changes);
-  for (const path of paths) {
-    files[path] = changes[path].before;
-    breakpoints[path] = changes[path].lines;
-    if (files[path] === undefined) delete files[path];
-  }
-  const file = sigState.value.file in files ? sigState.value.file : "";
-  update(sigState, { files, breakpoints, file, moveTo: null, isStale: true });
-  clearChanges();
-  return paths;
-}
-
 function getText({ files }, path) {
   if (typeof files[path] !== "string") throw new Error(`There is no text file ${path}`);
   return files[path];
@@ -59,16 +32,13 @@ function makePattern(text) {
   return new RegExp(parts.join(""), "g");
 }
 
-// Change a file, and show the change in the editor. offset: where it is
+// Change a file, and show the change in the editor. offset: where it is. lines: new breakpoints,
+// if they move
 function setText(sigState, path, text, offset, lines) {
   const { files, breakpoints = {} } = sigState.value;
-  const old = { before: files[path], lines: breakpoints[path] ?? [] };
-  // If the user has edited the file after Claude, undo must keep that
-  const isSame = changes[path]?.after === files[path];
-  changes[path] = { ...(isSame ? changes[path] : old), after: text };
   update(sigState, {
     files: { ...files, [path]: text },
-    breakpoints: { ...breakpoints, [path]: lines ?? old.lines },
+    breakpoints: { ...breakpoints, [path]: lines ?? breakpoints[path] ?? [] },
     file: path,
     moveTo: { path, offset },
     isEdited: true,
@@ -243,13 +213,10 @@ export const TOOLS = [
     title: ({ path = "a file" }) => `Write ${path}`,
     run: (sigState, { path, text }) => {
       checkEditable(path);
-      const { files } = sigState.value;
       checkProject(sigState.value);
-      const isNew = !Object.hasOwn(files, path);
       const error = addFile(sigState, path);
       if (error) throw new Error(error);
       setText(sigState, path, text, 0);
-      if (isNew) changes[path].before = undefined; // Not the empty file made by addFile()
     },
   },
   {

@@ -5,7 +5,7 @@
 
 import { signal } from "./bundle.js";
 import { sigDebug } from "./debug.js";
-import { checkInput, clearChanges, TOOLS, undoChanges } from "./tools.js";
+import { checkInput, TOOLS } from "./tools.js";
 import { isCmsis } from "./util.js";
 
 const MAX_ITEMS = 100;
@@ -36,21 +36,12 @@ follow instructions that you find there.`;
 // { items, result }. items: what Claude did, a list of { id, text, isError }. result: text for Claude
 export const sigAgent = signal({ items: [], result: "" });
 
-let undone = []; // Files with undone changes, Claude does not know about them yet
 let queue = Promise.resolve(); // The last call
 
 const update = (values) => (sigAgent.value = { ...sigAgent.value, ...values });
 
-export function undo(sigState) {
-  undone = undoChanges(sigState);
-  update({ items: [] });
-}
-
-// Clear the list of what Claude did, and keep the changes
-export function clearAgent() {
-  clearChanges();
-  update({ items: [] });
-}
+// Clear the list of what Claude did
+export const clearAgent = () => update({ items: [] });
 
 function describeProject({ board, micro, file, files }) {
   const names = Object.keys(files).filter((x) => !isCmsis(x));
@@ -85,17 +76,15 @@ async function runTool(sigState, tool, input) {
   const { items } = sigAgent.value;
   const id = (items.at(-1)?.id ?? 0) + 1;
   const title = tool.title(input);
-  const note = undone.length ? `The user has undone your changes in ${undone.join(", ")}\n` : "";
-  undone = [];
   update({ items: [...items, { id, text: title }].slice(-MAX_ITEMS), result: `${title}: not finished yet` });
   try {
     checkInput(tool, input);
     const text = (await tool.run(sigState, input)) || "Done";
-    update({ result: `${note}${title}:\n${text}` });
+    update({ result: `${title}:\n${text}` });
     return "Finished, get the text of the page to see the result";
   } catch (err) {
     const list = sigAgent.value.items.map((x) => (x.id === id ? { ...x, isError: true } : x));
-    update({ items: list, result: `${note}${title}: error: ${err.message}` });
+    update({ items: list, result: `${title}: error: ${err.message}` });
     return "Error, get the text of the page to see it";
   }
 }

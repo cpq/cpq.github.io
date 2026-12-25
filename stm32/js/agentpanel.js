@@ -1,18 +1,18 @@
 // AI agent section of the right panel: how to connect Claude or ChatGPT, and what it does. See agent.js
 
 import { html, useEffect, useLayoutEffect, useRef, useSignal } from "./bundle.js";
-import { clearAgent, offerTools, PROMPT, sigAgent, undo } from "./agent.js";
+import { clearAgent, offerTools, PROMPT, sigAgent } from "./agent.js";
 import { Button, Icon, Link } from "./controls.js";
-import { canUndo } from "./tools.js";
 
 // Link in the title of the section
 export const AgentTitle = () => html`AI agent
   ${sigAgent.value.items.length > 0 && html`<button
     type="button"
-    class="font-normal normal-case text-link hover:underline"
-    title="Clear the list and keep the changes"
+    class="text-link hover:text-ink"
+    title="Clear the list"
+    aria-label="Clear the list"
     onclick=${clearAgent}
-  >clear<//>`}`;
+  ><${Icon} name="trash" css="width:0.8rem; height:0.8rem" /><//>`}`;
 
 // How to connect an AI agent to this tab
 function Intro() {
@@ -55,9 +55,6 @@ export function AgentPanel({ sigState }) {
     <div ref=${box} class="flex-grow min-h-0 overflow-auto px-3 py-1 flex flex-col gap-1">
       ${!items.length && html`<${Intro} />`}
       ${items.map((x) => html`<${Item} key=${x.id} ...${x} />`)}
-      ${canUndo(sigState.value) && html`<div class="mt-1">
-        <${Button} title="Undo changes" onclick=${() => undo(sigState)} />
-      <//>`}
     <//>
     <article class="hidden">${result}<//>
   `;
