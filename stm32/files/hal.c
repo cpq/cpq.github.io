@@ -30,6 +30,12 @@ void ExitRun0Mode(void) {  // Called by H7 startup code before SystemInit().
 void __libc_init_array(void) {  // Called by startup code before main()
 }                                // There are no static constructors to run
 
+extern int main(void);
+void _start(void) {  // Called by C5 startup code, other chips call main()
+  main();
+  for (;;) (void) 0;
+}
+
 struct stat;
 __attribute__((weak)) int _fstat(int fd, struct stat *st) {
   (void) fd, (void) st;

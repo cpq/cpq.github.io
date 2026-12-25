@@ -19,7 +19,7 @@ LIBC_CFLAGS ?= -isystem $(shell $(ARMGCC) -print-sysroot)/include
 LIBC_LDFLAGS ?= $(shell $(ARMGCC) -print-file-name=libc.a) $(shell $(ARMGCC) -print-libgcc-file-name)
 
 SOURCES = main.c hal.c
-SOURCES += cmsis_stm32/Source/Templates/gcc/startup_${MCU_DEVICE}.s
+SOURCES += cmsis_stm32/${MCU_STARTUP}
 
 all: firmware.bin
 
@@ -30,13 +30,13 @@ firmware.bin: firmware.elf
 	$(OBJCOPY) -O binary $< $@
 
 flash: firmware.bin
-	STM32_Programmer_CLI -c port=swd -e all -w firmware.elf -hardRst
+${MCU_FLASH_COMMANDS}
 
 cmsis_arm:
 	git clone -q -c advice.detachedHead=false --depth 1 -b 5.9.0 https://github.com/ARM-software/CMSIS_5 $@
 
 cmsis_stm32:
-	git clone -q -c advice.detachedHead=false --depth 1 -b ${MCU_CMSIS_REPO_VERSION} https://github.com/STMicroelectronics/cmsis_device_${MCU_SERIES} $@
+	git clone -q -c advice.detachedHead=false --depth 1 -b ${MCU_CMSIS_REPO_VERSION} https://github.com/STMicroelectronics/${MCU_CMSIS_REPO} $@
 
 clean:
 	rm -rf firmware.* cmsis_*

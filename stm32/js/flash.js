@@ -2,9 +2,9 @@
 
 import { openJlink } from "./jlink.js";
 import { getMicro } from "./micro.js";
+import * as n6 from "./n6.js";
 import { openStlink } from "./stlink.js";
 
-const FLASH_START = 0x8000000;
 const CPUID = 0xe000ed00, AIRCR = 0xe000ed0c;
 const DHCSR = 0xe000edf0, DEMCR = 0xe000edfc;
 const FP_CTRL = 0xe0002000; // Hardware breakpoints
@@ -29,6 +29,11 @@ const PROBES = [
 
 // MCU names by the device ID, to refuse flashing a wrong chip
 const DEVICES = {
+  0x44e: { name: "STM32C55x/C562", match: /^c5(51|52|62)$/ },
+  0x44f: { name: "STM32C53x/C542", match: /^c5(31|32|42)$/ },
+  0x45a: { name: "STM32C59x/C5A3", match: /^c5(91|93|a3)$/ },
+  0x45c: { name: "STM32C5J1/C5K1", match: /^c5[jk]/ },
+  0x45e: { name: "STM32C5P1/C5Q1", match: /^c5[pq]/ },
   0x449: { name: "STM32F74x/F75x", match: /^f7(45|46|50|56)$/ },
   0x450: { name: "STM32H74x/H75x", match: /^h7(42|43|45|47|50|53|55|57)$/ },
   0x451: { name: "STM32F76x/F77x", match: /^f7(65|67|69|77|79)$/ },
@@ -42,6 +47,7 @@ const DEVICES = {
   0x480: { name: "STM32H7A3/B0/B3", match: /^h7(a3|b0|b3)$/ },
   0x483: { name: "STM32H72x/H73x", match: /^h7(23|25|30|33|35)$/ },
   0x484: { name: "STM32H56x/H57x", match: /^h563$/ },
+  0x486: { name: "STM32N6", match: /^n6/ },
 };
 
 // Split flash of a given size into 4 x unit, 1 x 4 units, the rest is 8 units.
@@ -58,10 +64,11 @@ function f7Bank(offset, size, unit, first) {
 
 // Flash controllers, by the MCU series:
 //   ap: access port number of the CPU core
-//   id: address of the device ID register
+//   id: address of the device ID register, or readId: function that returns it
 //   key, status, control, clear: addresses of the flash registers
 //   busy, errors: masks for the status register
-//   empty: optional, mask for the status register. Set if flash was empty at power on
+//   clearEmpty: optional function. If flash was empty at power on, the MCU starts its
+//     bootloader after every reset, not the firmware. It clears the flag for that
 //   clearErrors: value for the clear register
 //   lock, program, erase, start: values for the control register
 //   block: how many bytes to program at once
@@ -122,8 +129,11 @@ const CONTROLLERS = {
     id: 0xe0042000,
     key: 0x40022008, status: 0x40022010, control: 0x40022014, clear: 0x40022010,
     busy: bit(16), errors: 0xfa, clearErrors: 0xc3fb,
-    lock: bit(31), program: bit(0), erase: bit(1), start: bit(16), empty: bit(17),
+    lock: bit(31), program: bit(0), erase: bit(1), start: bit(16),
     block: 8,
+    clearEmpty: async (mcu) => {  // Writing 1 toggles it
+      if ((await mcu.read32(0x40022010)) & bit(17)) await mcu.write32(0x40022010, bit(17));
+    },
     sectors: async (mcu, m, size) => {
       const count = size / 0x800;
       // Chips with 1 MB always have two banks. Smaller ones have an option bit for that
@@ -135,6 +145,18 @@ const CONTROLLERS = {
         select: (i % half) * bit(3) + (i >= half ? bit(11) : 0),
       }));
     },
+  },
+};
+
+// No internal flash, see n6.js
+CONTROLLERS.n6 = { ap: 1, readId: n6.readId };
+
+// C5: like H5
+CONTROLLERS.c5 = {  // RM0522
+  ...CONTROLLERS.h5,
+  clearEmpty: async (mcu) => {
+    const acr = await mcu.read32(0x40022000);
+    if (acr & bit(16)) await mcu.write32(0x40022000, acr - bit(16));
   },
 };
 
@@ -209,18 +231,18 @@ async function waitReady(mcu, c) {
   }
 }
 
-// Throw if the flash memory does not contain the firmware
-async function verify(mcu, bin) {
+// Throw if memory at the given address does not contain the firmware
+async function verify(mcu, addr, bin) {
   for (let i = 0; i < bin.length; i += 1024) {
     const expected = bin.subarray(i, i + 1024);
-    const data = await mcu.read(FLASH_START + i, Math.ceil(expected.length / 4) * 4);
+    const data = await mcu.read(addr + i, Math.ceil(expected.length / 4) * 4);
     const bad = expected.findIndex((byte, j) => byte !== data[j]);
-    if (bad >= 0) throw new Error(`verification failed @${hex(FLASH_START + i + bad)}`);
+    if (bad >= 0) throw new Error(`verification failed @${hex(addr + i + bad)}`);
   }
 }
 
 // Erase given sectors and write bytes [start, end) of the firmware
-async function programBank(mcu, c, sectors, bin, start, end, log) {
+async function programBank(mcu, c, addr, sectors, bin, start, end, log) {
   if ((await mcu.read32(c.control)) & c.lock) {
     await mcu.write32(c.key, 0x45670123);
     await mcu.write32(c.key, 0xcdef89ab);
@@ -241,19 +263,18 @@ async function programBank(mcu, c, sectors, bin, start, end, log) {
     if (i > 0 && i % 16384 === 0) log(`Written ${i / 1024} of ${Math.ceil(bin.length / 1024)} KB`);
     const block = new Uint8Array(c.block).fill(0xff);
     block.set(bin.subarray(i, i + c.block));
-    await mcu.write(FLASH_START + i, block);
+    await mcu.write(addr + i, block);
     // A single word gets written faster than we send the next one
     if (c.block > 4 || i % 4096 === 0) await waitReady(mcu, c);
   }
   await waitReady(mcu, c);
-  // If flash was empty at power on, the MCU starts its bootloader after every reset, not
-  // the firmware. Writing 1 toggles that flag
-  if (c.empty && (await mcu.read32(c.status)) & c.empty) await mcu.write32(c.status, c.empty);
+  await c.clearEmpty?.(mcu);
   await mcu.write32(c.control, c.lock);
 }
 
 // Erase required sectors, write the firmware, read it back and compare
 async function program(mcu, c, m, bin, log) {
+  const addr = m.flash[0].origin;
   const size = m.flash[0].length * 1024, bank = c.bank ?? size;
   const sectors = await c.sectors(mcu, m, size);
   for (let start = 0, shift = 0; start < bin.length; start += bank, shift += 0x100) {
@@ -262,11 +283,23 @@ async function program(mcu, c, m, bin, log) {
     const regs = Object.fromEntries(
       ["key", "status", "control", "clear"].map((name) => [name, c[name] + shift]),
     );
-    await programBank(mcu, { ...c, ...regs }, used, bin, start, end, log);
+    await programBank(mcu, { ...c, ...regs }, addr, used, bin, start, end, log);
   }
 
   log("Verifying");
-  await verify(mcu, bin);
+  await verify(mcu, addr, bin);
+}
+
+// N6: write the firmware to the external flash, and load it to RAM
+async function programN6(mcu, m, bin, log) {
+  await n6.writeFlash(mcu, bin, verify, log);
+  const addr = m.flash[0].origin;
+  for (let i = 0; i < bin.length; i += 1024) {
+    const block = new Uint8Array(Math.ceil(Math.min(1024, bin.length - i) / 4) * 4);
+    block.set(bin.subarray(i, i + 1024));
+    await mcu.write(addr + i, block);
+  }
+  await verify(mcu, addr, bin);
 }
 
 // Open the probe. Return access to the memory of the MCU. isAttach: do not reset the MCU
@@ -284,7 +317,7 @@ async function openMcu(dev, ap, isAttach) {
 // Throw if the connected MCU is not the selected one, m: see getMicro()
 async function checkDevice(mcu, c, m, log) {
   const cpuid = await mcu.read32(CPUID);
-  const id = (await mcu.read32(c.id)) & 0xfff;
+  const id = (await (c.readId?.(mcu) ?? mcu.read32(c.id))) & 0xfff;
   const device = DEVICES[id];
   log(`CPU ID ${hex(cpuid)}, device ID ${hex(id)} ${device?.name ?? ""}`.trimEnd());
   if (!device?.match.test(m.series + m.family)) {
@@ -329,7 +362,7 @@ export async function attachFirmware(getFirmware, micro, log) {
     if (!((await mcu.read32(DHCSR)) & 1)) throw new Error("the MCU is not in the debug mode");
     const bin = await getFirmware();
     if (!bin) return null;
-    await verify(mcu, bin);
+    await verify(mcu, m.flash[0].origin, bin);
     isKept = true;
     return { mcu, close: () => closeProbe(dev) };
   } finally {
@@ -371,15 +404,17 @@ export async function flashFirmware(
   let isKept = false; // The probe stays connected
   try {
     await onopen?.(dev);
-    const mcu = await openMcu(dev, c.ap, false);
-    await resetAndHalt(mcu).catch((err) => {
+    const isN6 = m.series === "n6";
+    const mcu = await openMcu(dev, c.ap, isN6); // N6 closes the debug port on reset
+    await (isN6 ? n6.resetAndHalt : resetAndHalt)(mcu).catch((err) => {
       throw new Error(`cannot access ${micro}. Is the right board selected? (${err.message})`);
     });
     await checkDevice(mcu, c, m, log);
-    await program(mcu, c, m, bin, log);
+    await (isN6 ? programN6(mcu, m, bin, log) : program(mcu, c, m, bin, log));
     isStarted = true;
     await onstart?.(dev);
-    await (isDebug ? resetAndHalt(mcu) : resetAndRun(mcu));
+    if (isN6) await n6.start(mcu, m.flash[0].origin, isDebug);
+    else await (isDebug ? resetAndHalt(mcu) : resetAndRun(mcu));
     log(`Flashed ${bin.length} bytes`);
     isKept = isDebug;
     return isDebug ? { mcu, close } : undefined;

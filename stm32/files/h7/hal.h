@@ -16,10 +16,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#if __has_include("mongoose_config.h")
-#include "mongoose_config.h"  // Can override settings below, e.g. HAL_ETH_PINS
-#endif
-
 #ifdef PWR_SRDCR_VOS  // H7A3, H7B0, H7B3 have the same registers with other names
 #define D1CFGR CDCFGR1
 #define D2CFGR CDCFGR2

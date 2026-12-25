@@ -84,7 +84,9 @@ async function enterSwd(dev, ap, isAttach) {
 }
 
 // Connect to the MCU. Return an object that reads and writes its memory.
-// Address and size must be a multiple of 4, size is up to 1024 bytes.
+// Address and size must be a multiple of 4, size is up to 1024 bytes. isFifo: write all
+// data to the same address. reconnect() is for MCUs that close the debug port on reset,
+// it can switch to another access port. pressReset() resets the MCU by its reset pin.
 // isAttach: do not reset the MCU
 export async function openStlink(dev, ap, isAttach) {
   await dev.open();
@@ -103,8 +105,14 @@ export async function openStlink(dev, ap, isAttach) {
       await checkStatus(dev, "Read", addr);
       return new Uint8Array(buffer, byteOffset, byteLength);
     },
-    async write(addr, data) {
-      const command = [0xf2, 0x08, ...u32arr(addr), ...u16arr(data.length), ap];
+    reconnect: (port = ap) => enterSwd(dev, (ap = port), true),
+    async pressReset() {
+      await request(dev, [0xf2, 0x3c, 0], 2);  // Drive NRST low
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await request(dev, [0xf2, 0x3c, 1], 2);  // Drive NRST high
+    },
+    async write(addr, data, isFifo) {
+      const command = [0xf2, isFifo ? 0x50 : 0x08, ...u32arr(addr), ...u16arr(data.length), ap];
       await request(dev, command, 0, data);
       await checkStatus(dev, "Write", addr);
     },

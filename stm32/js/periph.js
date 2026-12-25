@@ -6,6 +6,7 @@ const SIZES = { uint8_t: 1, uint16_t: 2, uint32_t: 4 };
 const MAX_ITEMS = 64; // Longer arrays are memory, not registers
 
 const STRUCT = /typedef struct\s*\{([^{}]*)\}\s*(\w+)\s*;/g;
+const NESTED = /^\s*struct\s*\{([^{}]*)\}\s*(\w+)/gm; // A struct inside of a struct
 const FIELD = /^\s*(?:(?:__\w+|const|volatile)\s+)*(\w+)\s+(\w+)\s*(?:\[\s*(\w+)\s*\])?\s*;(.*)$/gm;
 const DEFINE = /^#define[ \t]+(\w+)[ \t]+(.+)$/gm;
 const POINTER = /^\(\((\w+)\s*\*\)\s*(.+)\)$/; // ((GPIO_TypeDef *) GPIOA_BASE)
@@ -113,9 +114,13 @@ function getLayout(structs, type, getFields) {
   return { size: alignUp(offset, align), align, registers };
 }
 
-// Return peripherals sorted by name: [{ name, addr, getRegisters }]
-function parseHeader(header) {
-  const structs = new Map([...header.matchAll(STRUCT)].map(([, body, type]) => [type, body]));
+// Return peripherals sorted by name: [{ name, addr, getRegisters }]. Chips with TrustZone
+// have two addresses for each, isSecure selects the one for secure firmware
+function parseHeader(header, isSecure) {
+  const nested = [...header.matchAll(NESTED)];
+  const structs = new Map(
+    [...nested, ...header.replace(NESTED, "\n$2 $2").matchAll(STRUCT)].map(([, body, type]) => [type, body]),
+  );
   const defines = new Map(), comments = new Map();
   for (const [, name, text] of header.matchAll(DEFINE)) {
     const [value, comment = ""] = text.split("/*");
@@ -133,10 +138,10 @@ function parseHeader(header) {
   const result = [];
   for (const [fullName, text] of defines) {
     const [, type, base] = text.match(POINTER) ?? [];
-    if (!structs.has(type) || fullName.endsWith("_S")) continue; // _S: secure alias, for TrustZone
+    if (!structs.has(type) || fullName.endsWith(isSecure ? "_NS" : "_S")) continue;
     const addr = evaluate(base);
     if (!(addr >= 0x40000000)) continue; // Not a peripheral, e.g. functions in ROM
-    const name = fullName.replace(/_NS$/, "");
+    const name = fullName.replace(/_N?S$/, "");
     const getFields = (...args) => findFields(fields, name, ...args);
     let registers = null;
     const getRegisters = () =>
@@ -150,9 +155,10 @@ let last = {}; // The last parsed header, and its peripherals
 
 // Return peripherals of the selected MCU, see parseHeader(). Empty until CMSIS is loaded
 export function getPeripherals({ files = {}, micro }) {
-  const path = `cmsis_stm32/Include/${getMicro(micro ?? "")?.device}.h`;
+  const m = getMicro(micro ?? "");
+  const path = `cmsis_stm32/Include/${m?.device}.h`;
   if (!files[path]) return [];
-  if (last.header !== files[path]) last = { header: files[path], list: parseHeader(files[path]) };
+  if (last.header !== files[path]) last = { header: files[path], list: parseHeader(files[path], m.series === "n6") };
   return last.list;
 }
 

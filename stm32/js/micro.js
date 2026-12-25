@@ -6,6 +6,8 @@ export const Boards = [
   { name: "Nucleo-H563ZI", micro: "stm32h563zi", leds: "B0,F4,G4" },
   { name: "Nucleo-H5E5ZJ", micro: "stm32h5e5zj", leds: "A3,F0,E5" },
   { name: "Nucleo-L432KC", micro: "stm32l432kc", leds: "B3", uart_pins: "A2,A15" },
+  { name: "Nucleo-C5A3ZG", micro: "stm32c5a3zg", leds: "A5,G1,G2" },
+  { name: "Nucleo-N657X0-Q", micro: "stm32n657x0" },
 ];
 
 // Reference manuals describe registers. Micros has their file names, by MCU family
@@ -44,6 +46,11 @@ const L49_RAM = [
   { name: "sram1", origin: 0x20000000, length: 256 },
   { name: "sram2", origin: 0x10000000, length: 64 },
 ];
+
+// No internal flash. The boot ROM copies the firmware from the external one to RAM, to this
+// address, see n6.js. The size is what ST's linker script for such firmware has
+const N6_FLASH = [{ name: "code", origin: 0x34180400, length: 255 }];
+const N6_RAM = [{ name: "ram", origin: 0x34000000, length: 1536 }];
 
 export const Micros = {
   f0: { arch: ["m0"] },
@@ -191,6 +198,58 @@ export const Micros = {
   },
   u0: { arch: ["m0"] },
   c0: { arch: ["m0+"] },
+  c5: {
+    arch: ["m33f"],
+    cmsis_repo_version: "2.2.0",
+    cpu_flags: "-mcpu=cortex-m33 -mthumb -mfloat-abi=hard -mfpu=fpv5-sp-d16 --target=thumbv8m.main-none-eabihf",
+    uart: "USART2",
+    uart_pins: "A2,A3", // TX, RX
+    leds: "A5",
+    manuals: {
+      "31,32,42,51,52,62,91,93,a3": "rm0522-stm32c5-series-armbased-32bit-mcus-stmicroelectronics.pdf",
+    },
+    families: {
+      31: [
+        { models: "cb,eb,fb,kb,rb", ram: 64, flash: 128 },
+        { models: "cc,ec,fc,kc,rc", ram: 64, flash: 256 },
+      ],
+      32: [
+        { models: "cb,eb,fb,kb,rb", ram: 64, flash: 128 },
+        { models: "cc,ec,fc,kc,rc", ram: 64, flash: 256 },
+      ],
+      42: [{ models: "cc,ec,fc,kc,rc", ram: 64, flash: 256 }],
+      51: [
+        { models: "cc,kc,mc,rc,vc", ram: 128, flash: 256 },
+        { models: "ce,ke,me,re,ve", ram: 128, flash: 512 },
+      ],
+      52: [
+        { models: "cc,kc,mc,rc,vc", ram: 128, flash: 256 },
+        { models: "ce,ke,me,re,ve", ram: 128, flash: 512 },
+      ],
+      62: [{ models: "ce,ke,me,re,ve", ram: 128, flash: 512 }],
+      91: [
+        { models: "ce,ke,me,re,ve,ze", ram: 256, flash: 512 },
+        { models: "cg,kg,mg,rg,vg,zg", ram: 256, flash: 1024 },
+      ],
+      93: [
+        { models: "ce,ke,me,re,ve,ze", ram: 256, flash: 512, eth: { region: "ram" } },
+        { models: "cg,kg,mg,rg,vg,zg", ram: 256, flash: 1024, eth: { region: "ram" } },
+      ],
+      a3: [{ models: "cg,kg,mg,rg,vg,zg", ram: 256, flash: 1024, eth: { region: "ram" } }],
+      j1: [
+        { models: "c8,k8,r8", ram: 60, flash: 64 },
+        { models: "cb,kb,rb", ram: 60, flash: 128 },
+        { models: "cc,kc,rc", ram: 60, flash: 256 },
+      ],
+      k1: [{ models: "cc,kc,rc", ram: 60, flash: 256 }],
+      p1: [
+        { models: "cc,kc,mc,rc,vc,zc", ram: 128, flash: 256 },
+        { models: "ce,ke,me,re,ve,ze", ram: 128, flash: 512 },
+        { models: "cg,kg,mg,rg,vg,zg", ram: 128, flash: 1024 },
+      ],
+      q1: [{ models: "cg,kg,mg,rg,vg,zg", ram: 128, flash: 1024 }],
+    },
+  },
   g0: { arch: ["m0+"] },
   g4: {
     arch: ["m4f"],
@@ -303,7 +362,25 @@ export const Micros = {
   wb: { arch: ["m0"] },
   wb0: { arch: ["m0+", "m4f"] },
   wba: { arch: ["m33f"] },
-  n6: { arch: ["m55f"] },
+  n6: {
+    arch: ["m55f"],
+    cmsis_repo_version: "v1.3.0",
+    // The firmware runs in the secure mode, -mcmse selects secure register addresses
+    cpu_flags: "-mcpu=cortex-m55+nomve -mthumb -mcmse -mfloat-abi=hard -mfpu=fpv5-d16 --target=thumbv8.1m.main-none-eabihf",
+    uart: "USART1",
+    uart_pins: "E5,E6", // TX, RX
+    leds: "G0,G8,G10",
+    eth: { region: "ram" },
+    manuals: {
+      "47,57": "rm0486-stm32n647657xx-armbased-32bit-mcus-stmicroelectronics.pdf",
+    },
+    families: {
+      45: [{ models: "a0,b0,i0,l0,x0,z0", ram: N6_RAM, flash: N6_FLASH }],
+      47: [{ models: "a0,b0,i0,l0,x0,z0", ram: N6_RAM, flash: N6_FLASH }],
+      55: [{ models: "a0,b0,i0,l0,x0,z0", ram: N6_RAM, flash: N6_FLASH }],
+      57: [{ models: "a0,b0,i0,l0,x0,z0", ram: N6_RAM, flash: N6_FLASH }],
+    },
+  },
 };
 
 // Convert memory size to the list of regions: 128 -> [{ name, origin, length: 128 }]
@@ -323,6 +400,32 @@ const makeSection = ({ name }) => `
 const makeEthSection = ({ region }) => `
   /* Place .eth_ram into the ETH DMA accessible region */
   .eth_ram (NOLOAD) : { *(.eth_ram .eth_ram*) } > ${region}`;
+
+// Startup code of C5 is in C. It uses these tables to initialise .data and .bss
+const C5_STARTUP_TABLES = `
+
+  .copy.table : ALIGN(4) {
+    __copy_table_start__ = .;
+    LONG(LOADADDR(.data)) LONG(ADDR(.data)) LONG((SIZEOF(.data) + 3) / 4)
+    __copy_table_end__ = .;
+  } > flash
+  .zero.table : ALIGN(4) {
+    __zero_table_start__ = .;
+    LONG(ADDR(.bss)) LONG((SIZEOF(.bss) + 3) / 4)
+    __zero_table_end__ = .;
+  } > flash
+  __StackTop = _estack;
+  __StackLimit = _sstack;`;
+
+// Commands of the "flash" target in the Makefile
+const FLASH_COMMANDS = "\tSTM32_Programmer_CLI -c port=swd -e all -w firmware.elf -hardRst";
+const N6_FLASH_COMMANDS = `\
+\trm -f firmware.signed.bin
+\tSTM32_SigningTool_CLI -s -nk -of 0x80000000 -t fsbl -hv 2.3 -align -bin $< -o firmware.signed.bin
+\tSTM32_Programmer_CLI -c port=swd mode=HOTPLUG -el $(LOADER) -d firmware.signed.bin 0x70000000 -hardRst
+
+# From the ExternalLoader directory of STM32CubeProgrammer
+LOADER ?= MX25UM51245G_STM32N6570-NUCLEO.stldr`;
 
 // Convert pin name to the C macro: "B14" -> "PIN('B', 14)"
 const pin = (name) => `PIN('${name[0]}', ${name.slice(1)})`;
@@ -385,6 +488,7 @@ export function getMicro(name, board) {
 function expandSubstitutions(text, micro, board) {
   const m = getMicro(micro, board);
   if (!m) return text;
+  const isC5 = m.series === "c5";
   const substitutions = {
     MCU_FAMILY: m.family,
     MCU_SERIES: m.series,
@@ -398,11 +502,15 @@ function expandSubstitutions(text, micro, board) {
     MCU_RAM: m.ram[0].name,
     MCU_ETH_SECTION: m.eth ? "\n" + makeEthSection(m.eth) : "",
     MCU_RAM_SECTIONS: m.ram.slice(1).map((r) => "\n" + makeSection(r)).join(""),
+    MCU_STARTUP_TABLES: isC5 ? C5_STARTUP_TABLES : "",
+    MCU_STARTUP: isC5 ? `Source/startup_${m.device}.c` : `Source/Templates/gcc/startup_${m.device}.s`,
+    MCU_CMSIS_REPO: isC5 ? "stm32c5xx-dfp" : `cmsis-device-${m.series}`,
     MCU_CMSIS_REPO_VERSION: m.cmsis_repo_version,
     MCU_MAIN_DEFINES: makeDefinitions(m),
+    MCU_FLASH_COMMANDS: m.series === "n6" ? N6_FLASH_COMMANDS : FLASH_COMMANDS,
   };
   for (const [key, value] of Object.entries(substitutions)) {
-    text = text.replace(new RegExp(`\\$\\{${key}\\}`, "g"), value);
+    text = text.replaceAll(`\${${key}}`, () => value);
   }
   return text;
 }

@@ -77,7 +77,9 @@ async function enterSwd(dev, iface, ap) {
 }
 
 // Connect to the MCU. Return an object that reads and writes its memory.
-// Address and size must be a multiple of 4. isAttach: continue the work of another page
+// Address and size must be a multiple of 4. isAttach: continue the work of another page.
+// isFifo: write all data to the same address. reconnect() is for MCUs that close the
+// debug port on reset, it can switch to another access port
 export async function openJlink(dev, ap, isAttach) {
   await dev.open();
   if (!isAttach) await dev.reset();
@@ -101,10 +103,11 @@ export async function openJlink(dev, ap, isAttach) {
       }
       return data;
     },
-    async write(addr, data) {
+    reconnect: (port = ap) => enterSwd(dev, iface, (ap = port)),
+    async write(addr, data, isFifo) {
       const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
       for (let i = 0; i < data.length; i += 4) {
-        await swdWrite(dev, iface, AP_TAR, addr + i);
+        await swdWrite(dev, iface, AP_TAR, isFifo ? addr : addr + i);
         await swdWrite(dev, iface, AP_WRITE, view.getUint32(i, true));
         await swdWrite(dev, iface, DP_ABORT, 0x1e);  // Clear errors
       }

@@ -47,7 +47,7 @@ function writeCachedFiles(key, files) {
 function shouldExtract(spec, name) {
   return spec.mount === "cmsis_arm"
     ? name.startsWith("CMSIS/Core/Include/")
-    : name.startsWith("Include/") || name.startsWith("Source/Templates/");
+    : name.startsWith("Include/") || name.startsWith("Source/");
 }
 
 async function fetchArchive(spec, log) {

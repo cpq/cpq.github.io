@@ -14,10 +14,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#if __has_include("mongoose_config.h")
-#include "mongoose_config.h"  // Can override settings below, e.g. HAL_ETH_PINS
-#endif
-
 extern bool hal_timer_expired(volatile uint64_t *t, uint64_t prd, uint64_t now);
 extern uint64_t hal_get_tick(void);
 extern size_t hal_ram_free(void);

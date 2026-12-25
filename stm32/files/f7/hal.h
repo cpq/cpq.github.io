@@ -12,10 +12,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#if __has_include("mongoose_config.h")
-#include "mongoose_config.h"  // Can override settings below, e.g. HAL_ETH_PINS
-#endif
-
 #define BIT(x) (1UL << (x))
 #define CLRSET(reg, clear, set) ((reg) = ((reg) & ~(clear)) | (set))
 #define PIN(bank, num) ((((bank) - 'A') << 8) | (num))

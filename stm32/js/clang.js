@@ -35,10 +35,10 @@ globalThis.fetch = async (url, options) => {
   });
 };
 
-// Library for Cortex-M4 and M7 with FPU. Cortex-M33 with FPU and DSP runs the
-// same code. The compiler has no separate library for it
+// Library for Cortex-M4 and M7 with FPU. Cortex-M33 and M55 with FPU and DSP run the
+// same code. The compiler has no separate library for them
 const LIB_DIR = "/usr/arm-none-eabi/lib/thumb/v7e-m+fp/hard";
-const LIB_CPUS = ["-mcpu=cortex-m4", "-mcpu=cortex-m7", "-mcpu=cortex-m33"];
+const LIB_CPUS = ["-mcpu=cortex-m4", "-mcpu=cortex-m7", "-mcpu=cortex-m33", "-mcpu=cortex-m55+nomve"];
 
 // Projects define _write() and _sbrk(), as newlib from ARM GCC wants them. This
 // makes picolibc use them, so that printf() and malloc() work the same way
