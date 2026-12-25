@@ -1,5 +1,6 @@
 import { html, useRef, useSignal } from "./bundle.js";
 import { Icon } from "./controls.js";
+import { update } from "./util.js";
 
 const MIN_SIZE = 7; // Smallest size of an open panel
 const OPPOSITE = { bottom: "top", left: "right", right: "left" };
@@ -19,7 +20,7 @@ export function Panels({ sigState, side = "bottom", panels }) {
 
   const layout = panels.map(({ name, size }) => (
     { size, open: true, ...sigState.value[name], ...sigDrag.value[name] }));
-  const save = (changes) => (sigState.value = { ...sigState.value, ...changes });
+  const save = (changes) => update(sigState, changes);
 
   // Panels and lines alternate, so panel i is child i * 2
   const getRect = (i) => root.current.children[i * 2].getBoundingClientRect();

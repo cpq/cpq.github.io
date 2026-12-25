@@ -4,6 +4,7 @@ import { isGenerated, showError } from "./build.js";
 import { appendLog } from "./log.js";
 import { Boards, getMicroList } from "./micro.js";
 import { download } from "./toolbar.js";
+import { isCmsis, update } from "./util.js";
 
 const MAX_SIZE = 3 * 1024 * 1024; // The browser stores about 5 MB for the whole site
 
@@ -11,7 +12,7 @@ const MAX_SIZE = 3 * 1024 * 1024; // The browser stores about 5 MB for the whole
 export function downloadZip(sigState) {
   const zip = new JSZip();
   for (const [name, data] of Object.entries(sigState.value.files)) {
-    if (!name.startsWith("cmsis_")) zip.file(`stm32/${name}`, data);
+    if (!isCmsis(name)) zip.file(`stm32/${name}`, data);
   }
   return zip.generateAsync({ type: "blob", compression: "DEFLATE" })
     .then((blob) => download(blob, "stm32.zip"))
@@ -73,14 +74,14 @@ async function loadZip(sigState, blob) {
     const files = await readZip(blob);
     const { board, micro } = findMicro(sigState.value, files.Makefile);
     if (sigState.value.isEdited && !confirm(`Replace all files with ${blob.name}? This can't be undone`)) return;
-    sigState.value = {
-      ...sigState.value, board, micro, files,
+    update(sigState, {
+      board, micro, files,
       openDirs: {}, breakpoints: {}, moveTo: null,
       file: "main.c" in files ? "main.c" : "",
       isEdited: true, // Do not replace files with the generated ones
       isStale: true,
       noCmsis: true, // Do not load CMSIS folders on page refresh, until the next build
-    };
+    });
     appendLog(sigState, `Loaded ${Object.keys(files).length} files from ${blob.name}, MCU: ${micro}`);
   } catch (err) {
     showError(sigState, `Upload error: ${err.message}`);

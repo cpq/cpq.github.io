@@ -1,6 +1,7 @@
 // Peripheral registers. Names and addresses come from the CMSIS header of the chip
 
 import { getMicro } from "./micro.js";
+import { hex } from "./util.js";
 
 const SIZES = { uint8_t: 1, uint16_t: 2, uint32_t: 4 };
 const MAX_ITEMS = 64; // Longer arrays are memory, not registers
@@ -80,7 +81,7 @@ export function formatField(value, mask) {
   const bits = [...mask.toString(2).padStart(32, "0")];
   const own = [...value.toString(2).padStart(32, "0")].filter((_, i) => bits[i] === "1");
   const result = parseInt(own.join(""), 2);
-  return own.length > 1 ? `0x${result.toString(16)}` : `${result}`;
+  return own.length > 1 ? hex(result) : `${result}`;
 }
 
 const alignUp = (value, size) => Math.ceil(value / size) * size;
@@ -154,7 +155,7 @@ function parseHeader(header, isSecure) {
 let last = {}; // The last parsed header, and its peripherals
 
 // Return peripherals of the selected MCU, see parseHeader(). Empty until CMSIS is loaded
-export function getPeripherals({ files = {}, micro }) {
+export function getPeripherals({ files, micro }) {
   const m = getMicro(micro ?? "");
   const path = `cmsis_stm32/Include/${m?.device}.h`;
   if (!files[path]) return [];
@@ -172,8 +173,8 @@ export async function readRegisters(mcu, state) {
       const skip = addr % 4; // Read whole words
       const data = await mcu.read(addr - skip, 4).catch(() => null);
       const bytes = data && [...data.subarray(skip, skip + size)].reverse();
-      const hex = bytes?.map((x) => x.toString(16).padStart(2, "0")).join("");
-      values[addr] = hex ? `0x${hex}` : "unreadable";
+      const text = bytes?.map((x) => x.toString(16).padStart(2, "0")).join("");
+      values[addr] = text ? `0x${text}` : "unreadable";
     }
   }
   return values;

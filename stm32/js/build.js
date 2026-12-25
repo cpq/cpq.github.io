@@ -1,7 +1,9 @@
 // Builds the project in a web worker, see clang.js
 
+import { signal } from "./bundle.js";
 import { mountCmsis } from "./cmsis.js";
 import { appendLog } from "./log.js";
+import { update } from "./util.js";
 
 // CMSIS and firmware, made by the build. Not a part of the project
 export const isGenerated = (path) => /^(cmsis_|firmware\.)/.test(path);
@@ -28,7 +30,7 @@ function request(message, log = () => {}) {
 // Return debug info of the built firmware.elf: { lines, frames, variables }, see lines.js
 export const getDebugInfo = (elf) => request({ elf });
 
-let building = null; // Promise of the build in progress
+export const sigBuilding = signal(null); // Promise of the build in progress
 
 // Return true if firmware is built, and no files have changed after that
 export const isBuilt = (state) => !!state.files?.["firmware.bin"] && !state.isStale;
@@ -36,10 +38,7 @@ export const isBuilt = (state) => !!state.files?.["firmware.bin"] && !state.isSt
 // Print an error and make sure the console is visible
 export function showError(sigState, text) {
   appendLog(sigState, text);
-  sigState.value = {
-    ...sigState.value,
-    console: { ...(sigState.value.console ?? {}), open: true },
-  };
+  update(sigState, { console: { ...sigState.value.console, open: true } });
 }
 
 // Build the project. Return firmware, or null on error
@@ -50,18 +49,15 @@ async function build(sigState) {
 
   try {
     log(`Preparing CMSIS for ${micro}`);
-    const cmsis = await mountCmsis(micro, board, { log });
+    const cmsis = await mountCmsis(micro, log);
     if (!isSame()) return null;
-    const files = { ...(sigState.value.files ?? {}), ...cmsis };
+    const files = { ...sigState.value.files, ...cmsis };
     for (const name in files) if (name.startsWith("firmware.")) delete files[name];
     // Changes made from now on are not in this build, they set isStale again
-    sigState.value = { ...sigState.value, files, isStale: false, noCmsis: false };
+    update(sigState, { files, isStale: false, noCmsis: false });
     const { files: built } = await request({ files }, log);
     if (!isSame()) return null;
-    sigState.value = {
-      ...sigState.value,
-      files: { ...(sigState.value.files ?? {}), ...built },
-    };
+    update(sigState, { files: { ...sigState.value.files, ...built } });
     for (const name in built) log(`${name}: ${built[name].length} bytes`);
     log("Build done");
     return built["firmware.bin"];
@@ -73,8 +69,8 @@ async function build(sigState) {
 
 // Build the project if it has changed. Return firmware, or null on error
 export async function buildProject(sigState) {
-  while (building) await building; // Build and flash buttons can be pressed together
+  while (sigBuilding.value) await sigBuilding.value; // Build and flash buttons can be pressed together
   if (isBuilt(sigState.value)) return sigState.value.files["firmware.bin"];
-  building = build(sigState).finally(() => (building = null));
-  return building;
+  sigBuilding.value = build(sigState).finally(() => (sigBuilding.value = null));
+  return sigBuilding.value;
 }

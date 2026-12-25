@@ -1,0 +1,154 @@
+// Copyright (c) 2026 Cesanta Software Limited
+// All rights reserved
+//
+// Reference manual: RM0440
+// https://www.st.com/resource/en/reference_manual/rm0440-stm32g4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf
+// Alternate functions: https://www.st.com/resource/en/datasheet/stm32g431kb.pdf
+
+#pragma once
+
+#include <stm32${MCU_SERIES}${MCU_FAMILY}xx.h>
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define BIT(x) (1UL << (x))
+#define CLRSET(R, CLEARMASK, SETMASK) (R) = ((R) & ~(CLEARMASK)) | (SETMASK)
+#define PIN(bank, num) ((((bank) - 'A') << 8) | (num))
+#define PINNO(pin) (pin & 255)
+#define PINBANK(pin) (pin >> 8)
+
+extern bool hal_timer_expired(volatile uint64_t *t, uint64_t prd, uint64_t now);
+extern uint64_t hal_get_tick(void);
+extern size_t hal_ram_free(void);
+extern size_t hal_ram_used(void);
+extern uint32_t SystemCoreClock;
+
+// System clock: HSI -> PLL, 170 MHz is the maximum. AHB and APB run at the same speed
+// PLL_Q gives 42.5 MHz to the random number generator, 48 MHz is its maximum
+enum { PLL_HSI = 16, PLL_M = 4, PLL_N = 85, PLL_R = 2, PLL_Q = 8 };
+#define SYS_FREQUENCY ((PLL_HSI * PLL_N / PLL_M / PLL_R) * 1000000)
+#define APB2_FREQUENCY SYS_FREQUENCY
+#define APB1_FREQUENCY SYS_FREQUENCY
+
+enum { HAL_GPIO_MODE_INPUT, HAL_GPIO_MODE_OUTPUT, HAL_GPIO_MODE_AF, HAL_GPIO_MODE_ANALOG };
+enum { HAL_GPIO_OTYPE_PUSH_PULL, HAL_GPIO_OTYPE_OPEN_DRAIN };
+enum { HAL_GPIO_SPEED_LOW, HAL_GPIO_SPEED_MEDIUM, HAL_GPIO_SPEED_HIGH, HAL_GPIO_SPEED_INSANE };
+enum { HAL_GPIO_PULL_NONE, HAL_GPIO_PULL_UP, HAL_GPIO_PULL_DOWN };
+#define HAL_GPIO(N) ((GPIO_TypeDef *) (GPIOA_BASE + 0x400 * (N)))
+
+static GPIO_TypeDef *hal_gpio_bank(uint16_t pin) {
+  return HAL_GPIO(PINBANK(pin));
+}
+static inline void hal_gpio_toggle(uint16_t pin) {
+  GPIO_TypeDef *gpio = hal_gpio_bank(pin);
+  uint32_t mask = BIT(PINNO(pin));
+  gpio->BSRR = mask << (gpio->ODR & mask ? 16 : 0);
+}
+static inline int hal_gpio_read(uint16_t pin) {
+  return hal_gpio_bank(pin)->IDR & BIT(PINNO(pin)) ? 1 : 0;
+}
+static inline void hal_gpio_write(uint16_t pin, bool val) {
+  GPIO_TypeDef *gpio = hal_gpio_bank(pin);
+  gpio->BSRR = BIT(PINNO(pin)) << (val ? 0 : 16);
+}
+static inline void hal_gpio_init(uint16_t pin, uint8_t mode, uint8_t type,
+                             uint8_t speed, uint8_t pull, uint8_t af) {
+  GPIO_TypeDef *gpio = hal_gpio_bank(pin);
+  uint8_t n = (uint8_t) (PINNO(pin));
+  RCC->AHB2ENR |= BIT(PINBANK(pin));  // Enable GPIO clock
+  CLRSET(gpio->OTYPER, 1UL << n, ((uint32_t) type) << n);
+  CLRSET(gpio->OSPEEDR, 3UL << (n * 2), ((uint32_t) speed) << (n * 2));
+  CLRSET(gpio->PUPDR, 3UL << (n * 2), ((uint32_t) pull) << (n * 2));
+  CLRSET(gpio->AFR[n >> 3], 15UL << ((n & 7) * 4),
+         ((uint32_t) af) << ((n & 7) * 4));
+  CLRSET(gpio->MODER, 3UL << (n * 2), ((uint32_t) mode) << (n * 2));
+}
+static inline void hal_gpio_input(uint16_t pin) {
+  hal_gpio_init(pin, HAL_GPIO_MODE_INPUT, HAL_GPIO_OTYPE_PUSH_PULL, HAL_GPIO_SPEED_HIGH,
+            HAL_GPIO_PULL_NONE, 0);
+}
+static inline void hal_gpio_output(uint16_t pin) {
+  hal_gpio_init(pin, HAL_GPIO_MODE_OUTPUT, HAL_GPIO_OTYPE_PUSH_PULL, HAL_GPIO_SPEED_HIGH,
+            HAL_GPIO_PULL_NONE, 0);
+}
+
+// Initialise UART. TX and RX pins must have this UART on alternate function 7
+static inline void hal_uart_init(USART_TypeDef *uart, uint16_t tx, uint16_t rx,
+                                 unsigned long baud) {
+  uint32_t freq = 0;  // Bus frequency. UART1 is on APB2, rest on APB1
+
+  if (uart == USART1) freq = APB2_FREQUENCY, RCC->APB2ENR |= RCC_APB2ENR_USART1EN;
+  if (uart == USART2) freq = APB1_FREQUENCY, RCC->APB1ENR1 |= RCC_APB1ENR1_USART2EN;
+  if (uart == USART3) freq = APB1_FREQUENCY, RCC->APB1ENR1 |= RCC_APB1ENR1_USART3EN;
+
+  hal_gpio_init(tx, HAL_GPIO_MODE_AF, HAL_GPIO_OTYPE_PUSH_PULL, HAL_GPIO_SPEED_HIGH, 0, 7);
+  hal_gpio_init(rx, HAL_GPIO_MODE_AF, HAL_GPIO_OTYPE_PUSH_PULL, HAL_GPIO_SPEED_HIGH, 0, 7);
+  uart->CR1 = 0;                          // Disable this UART
+  uart->BRR = freq / baud;                // Set baud rate
+  uart->CR1 |= BIT(0) | BIT(2) | BIT(3);  // Set UE, RE, TE
+}
+static inline void hal_uart_write_byte(USART_TypeDef *uart, uint8_t byte) {
+  uart->TDR = byte;
+  while ((uart->ISR & BIT(7)) == 0) (void) 0;
+}
+static inline void hal_uart_write_buf(USART_TypeDef *uart, char *buf, size_t len) {
+  while (len-- > 0) hal_uart_write_byte(uart, *(uint8_t *) buf++);
+}
+static inline int hal_uart_read_ready(USART_TypeDef *uart) {
+  return uart->ISR & BIT(5);  // If RXNE bit is set, data is ready
+}
+static inline uint8_t hal_uart_read_byte(USART_TypeDef *uart) {
+  return (uint8_t) (uart->RDR & 255);
+}
+
+static inline void hal_rng_init(void) {
+  CLRSET(RCC->CCIPR, RCC_CCIPR_CLK48SEL, RCC_CCIPR_CLK48SEL_1);  // Clock is PLL_Q
+  RCC->AHB2ENR |= RCC_AHB2ENR_RNGEN;
+  RNG->CR |= RNG_CR_RNGEN;
+}
+static inline uint32_t hal_rng_read(void) {
+  while ((RNG->SR & RNG_SR_DRDY) == 0) (void) 0;
+  return RNG->DR;
+}
+
+static inline void hal_system_init(void) {
+  SCB->CPACR |= ((3UL << 10 * 2) | (3UL << 11 * 2));  // Enable FPU
+  __DSB();
+  __ISB();
+}
+
+static inline void hal_clock_init(void) {
+  hal_system_init();  // Enable FPU
+
+  // Voltage range 1 in boost mode, needed above 150 MHz
+  RCC->APB1ENR1 |= RCC_APB1ENR1_PWREN;
+  (void) RCC->APB1ENR1;  // Wait until the clock is enabled
+  PWR->CR5 &= ~PWR_CR5_R1MODE;
+  while (PWR->SR2 & PWR_SR2_VOSF) (void) 0;
+
+  // Flash latency for 170 MHz is 4 wait states, set it before the clock goes up
+  CLRSET(FLASH->ACR, FLASH_ACR_LATENCY, FLASH_ACR_LATENCY_4WS | FLASH_ACR_PRFTEN);
+  while ((FLASH->ACR & FLASH_ACR_LATENCY) != FLASH_ACR_LATENCY_4WS) (void) 0;
+
+  RCC->CR |= RCC_CR_HSION;                           // Enable HSI
+  while ((RCC->CR & RCC_CR_HSIRDY) == 0) (void) 0;   // Wait until done
+  RCC->PLLCFGR = RCC_PLLCFGR_PLLSRC_HSI |            // Set HSI as PLL source
+                 ((PLL_M - 1) << RCC_PLLCFGR_PLLM_Pos) |
+                 (PLL_N << RCC_PLLCFGR_PLLN_Pos) |
+                 ((PLL_R / 2 - 1) << RCC_PLLCFGR_PLLR_Pos) | RCC_PLLCFGR_PLLREN |
+                 ((PLL_Q / 2 - 1) << RCC_PLLCFGR_PLLQ_Pos) | RCC_PLLCFGR_PLLQEN;
+  RCC->CR |= RCC_CR_PLLON;                           // Enable PLL
+  while ((RCC->CR & RCC_CR_PLLRDY) == 0) (void) 0;   // Wait until done
+  // Going above 80 MHz needs an intermediate step: at least 1 us with AHB clock / 2
+  RCC->CFGR = RCC_CFGR_HPRE_DIV2 | RCC_CFGR_SW_PLL;  // Set clock source to PLL
+  while ((RCC->CFGR & RCC_CFGR_SWS) != RCC_CFGR_SWS_PLL) (void) 0;  // Wait until done
+  for (volatile int i = 0; i < 100; i++) (void) 0;
+  RCC->CFGR = RCC_CFGR_SW_PLL;                       // AHB clock is not divided
+  RCC->APB2ENR |= RCC_APB2ENR_SYSCFGEN;              // Enable SYSCFG
+
+  SystemCoreClock = SYS_FREQUENCY;
+  SysTick_Config(SystemCoreClock / 1000);  // Sys tick every 1ms
+}

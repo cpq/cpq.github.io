@@ -1,7 +1,7 @@
-import { h, html, render, useEffect, useRef, useSignal } from "./bundle.js";
-import { ButtonSet, Input, Select } from "./controls.js";
-import { flashFirmware } from "./flash.js";
-import { buildProject, isBuilt, showError } from "./build.js";
+import { html, useEffect, useRef } from "./bundle.js";
+import { Button, ButtonSet, Icon, Link, Select } from "./controls.js";
+import { flashFirmware, sigIsFlashing } from "./flash.js";
+import { buildProject, isBuilt, showError, sigBuilding } from "./build.js";
 import { mountCmsis } from "./cmsis.js";
 import { pauseOrContinue, sigDebug, startDebug, step, stopDebug } from "./debug.js";
 import { usesClang } from "./make.js";
@@ -10,6 +10,7 @@ import { AutoComplete } from "./autocompl.js";
 import { appendLog } from "./log.js";
 import { Search } from "./search.js";
 import { getPortOptions } from "./serial.js";
+import { update } from "./util.js";
 
 const MCU_LIST = getMicroList();
 const NEEDS_CLANG = " (needs a Makefile that uses clang)"; // Why a button is disabled
@@ -25,83 +26,75 @@ export function download(blob, name) {
 
 // Board and MCU selectors. Changing either one regenerates project files
 function ProjectSettings({ sigState }) {
+  const { micro, board, files } = sigState.value;
+  const isDebugging = !!sigDebug.value;
+  const box = useRef();
+
   // Load project files, then CMSIS folders, which take longer to download
-  async function refetchFiles(micro = sigState.value.micro, board = sigState.value.board) {
+  async function loadFiles() {
+    const { micro, board } = sigState.value;
     if (!micro) return;
     const isSame = () => sigState.value.micro === micro && sigState.value.board === board;
     const log = (line) => appendLog(sigState, line);
     const addFiles = (files) => {
-      if (!isSame()) return;
-      sigState.value = {
-        ...sigState.value,
-        files: { ...(sigState.value.files ?? {}), ...files },
-      };
+      if (isSame()) update(sigState, { files: { ...sigState.value.files, ...files } });
     };
     try {
       const files = await generateProjectFiles(micro, board);
       if (!sigState.value.isEdited) addFiles(files); // Do not overwrite user's changes
       if (!isSame() || !Object.keys(files).length) return; // MCU name is not complete yet
-      addFiles(await mountCmsis(micro, board, { log }));
+      addFiles(await mountCmsis(micro, log));
     } catch (err) {
       if (isSame()) log(`Failed to load files: ${err.message}`);
     }
   }
 
   useEffect(() => {
-    if (!sigState.value.noCmsis) refetchFiles();
+    if (!sigState.value.noCmsis) loadFiles();
   }, []);
 
-  const onboard = (ev) => {
-    const board = ev.target.value;
-    const micro =
-      board == ""
-        ? ""
-        : board == "custom"
-          ? sigState.value.micro
-          : Boards.find((x) => x.name == board).micro;
-    sigState.value = { ...sigState.value, board, micro, files: {}, openDirs: {}, isEdited: false, noCmsis: false };
-    refetchFiles(micro, board);
+  const select = (board, micro) => {
+    update(sigState, { board, micro, files: {}, openDirs: {}, isEdited: false, noCmsis: false });
+    loadFiles();
   };
-  const onmicro = (ev) => {
-    const micro = ev.target.value;
-    sigState.value = { ...sigState.value, micro, files: {}, openDirs: {}, isEdited: false, noCmsis: false };
-    refetchFiles(micro, sigState.value.board);
+  const focusMcu = () => {
+    const input = box.current.querySelector("input");
+    input.focus();
+    input.select();
+  };
+  const onboard = (ev) => {
+    const name = ev.target.value;
+    const known = Boards.find((x) => x.name === name);
+    select(name, known ? known.micro : name && micro); // A custom board keeps the MCU
+    // Let the user type the MCU name. The field is enabled after the page is updated
+    if (name === "custom") setTimeout(focusMcu);
   };
 
   const boards = [
     ["", "Select board"],
-    ["custom", "custom board"],
-    ...Boards.map((x) => [x.name, `${x.name}`]),
+    ["custom", "custom, let me pick MCU"],
+    ...Boards.map(({ name }) => [name, name]),
   ];
+  const isMissing = board === "custom" && !micro;
+  const isUnknown = micro && !Object.keys(files).length;
+  const border = isMissing ? "border border-amber-400/70" : isUnknown ? "border border-red-500" : "";
 
-  // const series = [
-  //   ["", "-- select --"],
-  //   ...Object.keys(Micros).map((name) =>
-  //     h("optgroup", { label: `STM32 ${name.toUpperCase()}` }, []),
-  //   ),
-  // ];
-  // console.log(series.map(x => Array.isArray(x)));
-
-  return html` <div class="flex items-center gap-2 pr-4">
-    <div class="flex gap-2 items-center">
-      <${Select}
-        options=${boards}
-        classes="w-36"
-        onchange=${onboard}
-        value=${sigState.value.board}
-        disabled=${!!sigDebug.value}
-      />
-    <//>
-    <div class="flex gap-2 items-center">
-      <${AutoComplete}
-        options=${MCU_LIST}
-        classes="w-28 ${!sigState.value.micro || Object.keys(sigState.value.files ?? {}).length > 0 ? '' : 'border border-red-500'}"
-        placeholder="stm32f756zg"
-        value=${sigState.value.micro}
-        oninput=${onmicro}
-        disabled=${sigState.value.board != "custom" || !!sigDebug.value}
-      />
-    <//>
+  return html`<div ref=${box} class="flex items-center gap-2 pr-4">
+    <${Select}
+      options=${boards}
+      classes="w-36"
+      onchange=${onboard}
+      value=${board}
+      disabled=${isDebugging}
+    />
+    <${AutoComplete}
+      options=${MCU_LIST}
+      classes="w-28 ${border}"
+      placeholder=${isMissing ? "type MCU..." : ""}
+      value=${micro}
+      oninput=${(name) => select(board, name)}
+      disabled=${board !== "custom" || isDebugging}
+    />
   <//>`;
 }
 
@@ -119,7 +112,7 @@ function DebugButtons({ sigState, canBuild }) {
     ["Step over", "step-over", isStopped, () => step(sigState, false)],
     ["Step into", "step-into", isStopped, () => step(sigState, true)],
   ];
-  return h(ButtonSet, { buttons });
+  return html`<${ButtonSet} buttons=${buttons} />`;
 }
 
 // Build the project if needed, and flash it
@@ -130,26 +123,40 @@ export function flashProject(sigState) {
     .catch((err) => showError(sigState, `Flash failed: ${err.message}`));
 }
 
+// Menu with links. It opens when the mouse is over the button, or on keyboard focus
+const MoreMenu = () => html`<div class="relative group">
+  <${Button} icon="more" aria-label="More" />
+  <div
+    class="absolute right-0 top-full pt-1 z-[100] invisible
+      group-hover:visible group-has-[:focus-visible]:visible"
+  >
+    <div class="py-1 rounded-sm bg-panel ring-1 ring-edge shadow-lg">
+      <${Link}
+        href="https://github.com/cpq/cpq.github.io/discussions"
+        classes="flex items-center gap-2 px-3 py-1 whitespace-nowrap hover:bg-hover"
+        title="Ask a question or leave feedback"
+      ><${Icon} name="message" /> Discussions<//>
+    <//>
+  <//>
+<//>`;
+
 export function Toolbar({ sigState }) {
-  const files = sigState.value.files ?? {};
+  const { files } = sigState.value;
   const isUpToDate = isBuilt(sigState.value);
   const canBuild = usesClang(files.Makefile ?? "");
-  const canFlash = !!files["firmware.bin"] && (isUpToDate || canBuild);
+  const canFlash = isUpToDate || canBuild; // Flashing builds the project if needed
   const isDebugging = !!sigDebug.value; // Debugger uses the probe and the firmware
-
-  const onbuild = () => buildProject(sigState);
-
-  const onflash = () => flashProject(sigState);
 
   const buildTitle = isUpToDate ? "Build firmware (up to date)"
     : canBuild ? "Build firmware"
     : `Build firmware${NEEDS_CLANG}`;
-  const flashTitle = !canFlash ? "Flash firmware (build it first)"
+  const flashTitle = !canFlash ? `Flash firmware${NEEDS_CLANG}`
     : isUpToDate ? "Flash firmware"
     : "Build and flash firmware";
   const buttons = [
-    [buildTitle, "hammer", canBuild && !isUpToDate && !isDebugging, onbuild],
-    [flashTitle, "lightning", canFlash && !isDebugging, onflash],
+    [buildTitle, "hammer", canBuild && !isUpToDate && !isDebugging, () => buildProject(sigState),
+      !!sigBuilding.value],
+    [flashTitle, "lightning", canFlash && !isDebugging, () => flashProject(sigState), sigIsFlashing.value],
   ];
 
   return html` <div class="flex items-center pl-2 pr-4 py-1.5 border-b gap-4 bg-bar">
@@ -159,14 +166,10 @@ export function Toolbar({ sigState }) {
       <${ButtonSet} buttons=${buttons} />
       <${DebugButtons} sigState=${sigState} canBuild=${canBuild} />
     <//>
-    <div class="flex items-center gap-2">
+    <${MoreMenu} />
+    <div class="flex items-center gap-2 pl-4">
       <span class="text-muted text-right leading-[14px]">
-        Developed by <a
-          href="https://mongoose.ws"
-          target="_blank"
-          rel="noreferrer"
-          class="text-link hover:underline"
-        >mongoose.ws<//>
+        Developed by <${Link} href="https://mongoose.ws">mongoose.ws<//>
       <//>
       <img
         src="https://mongoose.ws/images/logo.svg"

@@ -7,13 +7,13 @@ import { formatField, getPeripherals } from "./periph.js";
 import { searchFiles } from "./search.js";
 import { addFile } from "./sidebar.js";
 import { flashProject } from "./toolbar.js";
+import { escapeRegExp, formatPlace, isCmsis, sleep, update } from "./util.js";
 
 const MAX_LINES = 400; // Of a file, in one call. Claude reads 50000 characters at once
 const MAX_ITEMS = 300; // File names, in one call
 const MAX_MATCHES = 50; // Search results
 const MAX_LOGS = 100;
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const countLines = (text) => text.split("\n").length;
 
 // Files changed by Claude: { path: { before, after, lines } }. before: the old text, undefined
@@ -22,7 +22,7 @@ let changes = {};
 export const clearChanges = () => (changes = {});
 
 // The user can undo the changes, if nobody has changed these files after that
-export function canUndo({ files = {} }) {
+export function canUndo({ files }) {
   const paths = Object.keys(changes);
   return paths.length > 0 && !sigDebug.value && paths.every((x) => files[x] === changes[x].after);
 }
@@ -38,12 +38,12 @@ export function undoChanges(sigState) {
     if (files[path] === undefined) delete files[path];
   }
   const file = sigState.value.file in files ? sigState.value.file : "";
-  sigState.value = { ...sigState.value, files, breakpoints, file, moveTo: null, isStale: true };
+  update(sigState, { files, breakpoints, file, moveTo: null, isStale: true });
   clearChanges();
   return paths;
 }
 
-function getText({ files = {} }, path) {
+function getText({ files }, path) {
   if (typeof files[path] !== "string") throw new Error(`There is no text file ${path}`);
   return files[path];
 }
@@ -54,7 +54,7 @@ function makePattern(text) {
   const parts = text.split(/(\n{2,}|\n|[ \t]+)/).map((x) => {
     if (/^\n\n/.test(x)) return "(?:[ \\t]*\\n){2,}";
     if (x === "\n") return "[ \\t]*\\n";
-    return /^[ \t]/.test(x) ? "[ \\t]+" : x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return /^[ \t]/.test(x) ? "[ \\t]+" : escapeRegExp(x);
   });
   return new RegExp(parts.join(""), "g");
 }
@@ -66,15 +66,14 @@ function setText(sigState, path, text, offset, lines) {
   // If the user has edited the file after Claude, undo must keep that
   const isSame = changes[path]?.after === files[path];
   changes[path] = { ...(isSame ? changes[path] : old), after: text };
-  sigState.value = {
-    ...sigState.value,
+  update(sigState, {
     files: { ...files, [path]: text },
     breakpoints: { ...breakpoints, [path]: lines ?? old.lines },
     file: path,
-    moveTo: { path, offset, isHighlight: true, timestamp: Date.now() },
+    moveTo: { path, offset },
     isEdited: true,
     isStale: true,
-  };
+  });
 }
 
 function checkEditable(path) {
@@ -88,7 +87,7 @@ function checkProject({ micro }) {
 
 function checkBuildable({ micro, files }) {
   checkProject({ micro });
-  if (!usesClang(files?.Makefile ?? "")) throw new Error("The Makefile must use clang");
+  if (!usesClang(files.Makefile ?? "")) throw new Error("The Makefile must use clang");
 }
 
 function checkNotDebugging() {
@@ -109,10 +108,9 @@ async function captureLogs(sigState, fn) {
 function describeDebugger() {
   const { status = "off", stack = [], variables = [], crash } = sigDebug.value ?? {};
   if (status !== "stopped") return `The debugger is ${status}`;
-  const place = ({ path, line, addr }) => (path ? `${path}:${line}` : `0x${addr.toString(16)}`);
   return [
     `The program ${crash ? `has crashed: ${crash}` : "is stopped"}. Call stack:`,
-    ...stack.map((x) => `${x.name ?? "?"} at ${place(x)}`),
+    ...stack.map((x) => `${x.name ?? "?"} at ${formatPlace(x)}`),
     "Global and static variables:",
     ...variables.map((x) => `${x.name} = ${x.value}`),
   ].join("\n");
@@ -176,10 +174,10 @@ export const TOOLS = [
     properties: { folder: string("List only this folder, for example cmsis_stm32/Include") },
     required: [],
     title: ({ folder }) => `List files${folder ? ` in ${folder}` : ""}`,
-    run: ({ value: { files = {} } }, { folder }) => {
+    run: ({ value: { files } }, { folder }) => {
       const prefix = folder ? folder.replace(/\/*$/, "/") : "";
       const paths = Object.keys(files).filter((x) => x.startsWith(prefix)).sort();
-      const shown = folder ? paths : paths.filter((x) => !x.startsWith("cmsis_"));
+      const shown = folder ? paths : paths.filter((x) => !isCmsis(x));
       const rest = paths.length - Math.min(shown.length, MAX_ITEMS);
       return [...shown.slice(0, MAX_ITEMS), rest ? `and ${rest} more, not shown` : ""].join("\n");
     },
@@ -208,7 +206,7 @@ export const TOOLS = [
     title: ({ text = "" }) => `Search for ${text}`,
     run: ({ value }, { text }) => {
       if (!text.trim()) throw new Error("The text is empty");
-      const found = searchFiles(value.files ?? {}, text, value.micro).slice(0, MAX_MATCHES);
+      const found = searchFiles(value.files, text, value.micro).slice(0, MAX_MATCHES);
       return found.map((x) => `${x.path}:${x.row + 1}: ${x.line.slice(0, 200)}`).join("\n") || "Not found";
     },
   },
@@ -245,7 +243,7 @@ export const TOOLS = [
     title: ({ path = "a file" }) => `Write ${path}`,
     run: (sigState, { path, text }) => {
       checkEditable(path);
-      const { files = {} } = sigState.value;
+      const { files } = sigState.value;
       checkProject(sigState.value);
       const isNew = !Object.hasOwn(files, path);
       const error = addFile(sigState, path);
@@ -322,7 +320,7 @@ export const TOOLS = [
       if (line < 1 || line > countLines(getText(sigState.value, path))) throw new Error("No such line");
       const isSet = !!sigState.value.breakpoints?.[path]?.includes(line);
       if (isSet !== is_set) toggleBreakpoint(sigState, path, line);
-      const list = listBreakpoints(sigState.value).map((x) => `${x.path}:${x.line}`);
+      const list = listBreakpoints(sigState.value).map(formatPlace);
       return `Breakpoints: ${list.join(", ") || "none"}`;
     },
   },

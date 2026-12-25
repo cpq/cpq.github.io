@@ -4,7 +4,8 @@
 // ST-LINK debug probe over WebUSB. Gives access to the memory of the MCU
 // https://github.com/openocd-org/openocd/blob/master/src/jtag/drivers/stlink_usb.c
 
-const DHCSR = 0xe000edf0, DEMCR = 0xe000edfc;
+import { DEMCR, DHCSR } from "./cpu.js";
+import { hex, sleep } from "./util.js";
 
 // Split a number into bytes, little endian
 const u16arr = (v) => [v & 255, (v >>> 8) & 255];
@@ -27,7 +28,7 @@ async function request(dev, command, size, data) {
 async function checkStatus(dev, what, addr) {
   const status = (await request(dev, [0xf2, 0x3e], 12)).getUint16(0, true);
   if (status !== 0x80) {
-    throw new Error(`${what} failed @0x${addr.toString(16)}, status 0x${status.toString(16)}`);
+    throw new Error(`${what} failed @${hex(addr)}, status ${hex(status)}`);
   }
 }
 
@@ -44,7 +45,7 @@ async function getVersion(dev) {
   while (Date.now() < end) {
     sending ??= dev.transferOut(outEndpoint(dev), command).then(() => (isTaken = true));
     reading ??= dev.transferIn(1, 64);
-    const timeout = new Promise((resolve) => setTimeout(resolve, 300));
+    const timeout = sleep(300);
     const response = await Promise.race([reading, sending.then(() => timeout), timeout]);
     if (response?.data.byteLength === 6) return response.data.getUint16(0);
     if (response) {
@@ -108,7 +109,7 @@ export async function openStlink(dev, ap, isAttach) {
     reconnect: (port = ap) => enterSwd(dev, (ap = port), true),
     async pressReset() {
       await request(dev, [0xf2, 0x3c, 0], 2);  // Drive NRST low
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await sleep(50);
       await request(dev, [0xf2, 0x3c, 1], 2);  // Drive NRST high
     },
     async write(addr, data, isFifo) {

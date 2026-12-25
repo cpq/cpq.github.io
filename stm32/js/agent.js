@@ -6,6 +6,7 @@
 import { signal } from "./bundle.js";
 import { sigDebug } from "./debug.js";
 import { checkInput, clearChanges, TOOLS, undoChanges } from "./tools.js";
+import { isCmsis } from "./util.js";
 
 const MAX_ITEMS = 100;
 
@@ -55,8 +56,8 @@ export function clearAgent() {
   update({ items: [] });
 }
 
-function describeProject({ board, micro, file, files = {} }) {
-  const names = Object.keys(files).filter((x) => !x.startsWith("cmsis_"));
+function describeProject({ board, micro, file, files }) {
+  const names = Object.keys(files).filter((x) => !isCmsis(x));
   return [
     `Board: ${board || "not known"}, MCU: ${micro || "not selected"}`,
     `Files: ${names.join(", ") || "none"}`,

@@ -1,8 +1,9 @@
 import { h, html, useSignal } from "./bundle.js";
 import { CMSIS_DIRS, sigLoading } from "./cmsis.js";
 import { isGenerated } from "./build.js";
-import { ButtonSet, Caret, Icon } from "./controls.js";
+import { ButtonSet, Caret, Icon, Indent } from "./controls.js";
 import { sigDebug } from "./debug.js";
+import { update } from "./util.js";
 import { downloadZip, uploadZip } from "./zip.js";
 
 function makeTree(paths) {
@@ -22,7 +23,7 @@ function makeTree(paths) {
 // Create an empty file and open it. "/" in the path makes folders. If the file exists,
 // just open it. Return an error message, or null
 export function addFile(sigState, path) {
-  const { files = {}, openDirs = {} } = sigState.value;
+  const { files, openDirs = {} } = sigState.value;
   const parts = path.split("/");
   const dirs = parts.slice(1).map((_, i) => parts.slice(0, i + 1).join("/"));
   if (parts.some((x) => ["", ".", ".."].includes(x))) return "Bad file name";
@@ -30,13 +31,12 @@ export function addFile(sigState, path) {
   if (Object.keys(files).some((x) => x.startsWith(`${path}/`))) return "There is such a folder";
   if (dirs.some((x) => Object.hasOwn(files, x))) return "A file can't be a folder";
   const isNew = !Object.hasOwn(files, path);
-  sigState.value = {
-    ...sigState.value,
+  update(sigState, {
     ...(isNew && { files: { ...files, [path]: "" }, isEdited: true, isStale: true }),
     openDirs: { ...openDirs, ...Object.fromEntries(dirs.map((x) => [x, true])) },
     file: path,
     moveTo: null,
-  };
+  });
   return null;
 }
 
@@ -48,14 +48,13 @@ function remove(sigState, path) {
   const count = Object.keys(files).filter((x) => !isKept(x)).length;
   const what = path in files ? path : `${path}/ with ${count} file(s)`;
   if (!confirm(`Delete ${what}? This can't be undone`)) return;
-  sigState.value = {
-    ...sigState.value,
+  update(sigState, {
     files: keep(files),
     breakpoints: keep(breakpoints),
     file: isKept(file ?? "") ? file : "",
     isEdited: true,
     isStale: true,
-  };
+  });
 }
 
 // Shown when the mouse is over a file or a folder
@@ -84,9 +83,7 @@ const Row = ({ level, path, isSelected, onclick, sigState, children }) => html`<
   title=${path}
   onclick=${onclick}
 >
-  <div class="flex-none self-stretch flex -mr-1.5">
-    ${Array.from({ length: level }, () => html`<span class="ml-[6px] w-[10px] border-l border-edge/60" />`)}
-  <//>
+  <${Indent} level=${level} />
   ${children}
   <${DeleteButton} path=${path} sigState=${sigState} />
 <//>`;
@@ -118,22 +115,16 @@ function NewFile({ sigState }) {
 function File({ name, path, level, sigState }) {
   const isSelected = sigState.value.file === path;
   // Click on the selected file closes it
-  const onclick = () => {
-    sigState.value = { ...sigState.value, file: isSelected ? "" : path, moveTo: null };
-  };
+  const onclick = () => update(sigState, { file: isSelected ? "" : path, moveTo: null });
   return html`<${Row} ...${{ level, path, isSelected, onclick, sigState }}>
     <span class="ml-[18px] flex-1 min-w-0 truncate">${name}<//>
   <//>`;
 }
 
 function Folder({ name, node, path, level, sigState }) {
-  const isOpen = !!sigState.value.openDirs?.[path];
-  const onclick = () => {
-    sigState.value = {
-      ...sigState.value,
-      openDirs: { ...(sigState.value.openDirs ?? {}), [path]: !isOpen },
-    };
-  };
+  const { openDirs } = sigState.value;
+  const isOpen = !!openDirs?.[path];
+  const onclick = () => update(sigState, { openDirs: { ...openDirs, [path]: !isOpen } });
   return html`
     <${Row} ...${{ level, path, onclick, sigState }}>
       <${Caret} isOpen=${isOpen} />
@@ -166,16 +157,11 @@ function Tree({ node, level, base, sigState }) {
 }
 
 function FileList({ sigState }) {
-  const files = Object.keys(sigState.value.files ?? []);
+  const files = Object.keys(sigState.value.files);
   const tree = makeTree(files);
   const isLoading = sigLoading.value > 0 && files.length > 0;
   for (const name of isLoading ? CMSIS_DIRS : []) tree.dirs[name] ??= { isLoading };
   return html` <div class="flex-grow overflow-auto py-2">
-    <div
-      class="font-bold border-b px-4 py-1 flex items-center justify-between hidden"
-    >
-      <span>Project Files<//>
-    <//>
     <${Tree} node=${tree} level=${0} base="" sigState=${sigState} />
     ${files.length > 0 && !sigDebug.value && html`<${NewFile} sigState=${sigState} />`}
   <//>`;
@@ -183,10 +169,10 @@ function FileList({ sigState }) {
 
 // Floats over the file list, in the top right corner
 function ZipButtons({ sigState }) {
-  const hasFiles = Object.keys(sigState.value.files ?? {}).length > 0;
+  const hasFiles = Object.keys(sigState.value.files).length > 0;
   const buttons = [
-    ["Upload .zip", "upload", !sigDebug.value, () => uploadZip(sigState)],
-    ["Download stm32.zip", "download", hasFiles, () => downloadZip(sigState)],
+    ["Restore from backup", "upload", !sigDebug.value, () => uploadZip(sigState)],
+    ["Backup project", "download", hasFiles, () => downloadZip(sigState)],
   ];
   return html`<div class="absolute top-2 right-3 z-10 rounded bg-panel shadow-md shadow-black/40">
     <${ButtonSet} buttons=${buttons} align="right" />

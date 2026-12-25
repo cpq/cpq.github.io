@@ -1,17 +1,14 @@
 // Writes firmware to the STM32 flash memory via a USB debug probe
 
+import { signal } from "./bundle.js";
+import { AIRCR, CPUID, DEMCR, DHCSR, FP_CTRL } from "./cpu.js";
 import { openJlink } from "./jlink.js";
 import { getMicro } from "./micro.js";
 import * as n6 from "./n6.js";
 import { openStlink } from "./stlink.js";
-
-const CPUID = 0xe000ed00, AIRCR = 0xe000ed0c;
-const DHCSR = 0xe000edf0, DEMCR = 0xe000edfc;
-const FP_CTRL = 0xe0002000; // Hardware breakpoints
+import { hex, sleep } from "./util.js";
 
 const bit = (n) => 2 ** n;
-const hex = (n) => `0x${n.toString(16)}`;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Supported debug probes. ST uses its USB vendor ID for other devices too,
 // that is why ST-LINK is recognised by its product IDs
@@ -43,12 +40,18 @@ const DEVICES = {
   0x461: { name: "STM32L49x/L4Ax", match: /^l4(96|a6)$/ },
   0x462: { name: "STM32L45x/L46x", match: /^l4(51|52|62)$/ },
   0x464: { name: "STM32L41x/L42x", match: /^l4(12|22)$/ },
+  0x468: { name: "STM32G43x/G44x", match: /^g4(31|41)$/ },
+  0x479: { name: "STM32G49x/G4Ax", match: /^g4(91|a1)$/ },
   0x47a: { name: "STM32H5Ex/H5Fx", match: /^h5[ef]/ },
   0x480: { name: "STM32H7A3/B0/B3", match: /^h7(a3|b0|b3)$/ },
   0x483: { name: "STM32H72x/H73x", match: /^h7(23|25|30|33|35)$/ },
   0x484: { name: "STM32H56x/H57x", match: /^h563$/ },
   0x486: { name: "STM32N6", match: /^n6/ },
 };
+
+// Split flash into sectors of the same length. getSelect(i): the value for sector i
+const makeSectors = (size, length, getSelect) =>
+  Array.from({ length: size / length }, (_, i) => ({ offset: i * length, select: getSelect(i) }));
 
 // Split flash of a given size into 4 x unit, 1 x 4 units, the rest is 8 units.
 // first: number of the first sector
@@ -73,7 +76,7 @@ function f7Bank(offset, size, unit, first) {
 //   lock, program, erase, start: values for the control register
 //   block: how many bytes to program at once
 //   bank: optional, flash bank size. Registers of the second bank are 0x100 bytes further
-//   sectors: function, returns a list of { offset, select }. select is
+//   sectors: function, can be async, returns a list of { offset, select }. select is
 //     a control register value that selects the sector
 const CONTROLLERS = {
   f7: {  // RM0385, 3.7
@@ -100,13 +103,7 @@ const CONTROLLERS = {
     busy: bit(2) + bit(0), errors: 0x3ff * bit(17), clearErrors: 0x7ff * bit(16),
     lock: bit(0), program: bit(5) + bit(1), erase: bit(5) + bit(2), start: bit(7),
     block: 32, bank: 0x100000,
-    sectors: async (mcu, m, size) => {
-      const count = size / 0x20000;
-      return Array.from({ length: count }, (_, i) => ({
-        offset: i * 0x20000,
-        select: (i % 8) * bit(8),
-      }));
-    },
+    sectors: (mcu, m, size) => makeSectors(size, 0x20000, (i) => (i % 8) * bit(8)),
   },
   h5: {  // RM0481, 7.11
     ap: 1,
@@ -116,12 +113,10 @@ const CONTROLLERS = {
     lock: bit(0), program: bit(1), erase: bit(2), start: bit(5),
     block: 16,
     sectors: async (mcu, m, size) => {
-      const count = size / 0x2000, half = count / 2;
+      const half = size / 0x2000 / 2;
       const isSwapped = (await mcu.read32(0x4002201c)) >= bit(31);
-      return Array.from({ length: count }, (_, i) => ({
-        offset: i * 0x2000,
-        select: (i % half) * bit(6) + ((i >= half) !== isSwapped ? bit(31) : 0),
-      }));
+      return makeSectors(size, 0x2000, (i) =>
+        (i % half) * bit(6) + ((i >= half) !== isSwapped ? bit(31) : 0));
     },
   },
   l4: {  // RM0394, 3.7
@@ -140,16 +135,21 @@ const CONTROLLERS = {
       const hasTwoBanks = /^[789a]/.test(m.family) &&
         (size === 0x100000 || !!((await mcu.read32(0x40022020)) & bit(21)));
       const half = hasTwoBanks ? count / 2 : count;
-      return Array.from({ length: count }, (_, i) => ({
-        offset: i * 0x800,
-        select: (i % half) * bit(3) + (i >= half ? bit(11) : 0),
-      }));
+      return makeSectors(size, 0x800, (i) => (i % half) * bit(3) + (i >= half ? bit(11) : 0));
     },
   },
 };
 
 // No internal flash, see n6.js
 CONTROLLERS.n6 = { ap: 1, readId: n6.readId };
+
+// G4: like L4, but has no "empty" flag, and one bank. G47x and G48x have two banks, and are
+// not supported
+CONTROLLERS.g4 = {  // RM0440
+  ...CONTROLLERS.l4,
+  clearEmpty: null,
+  sectors: (mcu, m, size) => makeSectors(size, 0x800, (i) => i * bit(3)),
+};
 
 // C5: like H5
 CONTROLLERS.c5 = {  // RM0522
@@ -165,16 +165,15 @@ CONTROLLERS.h7ab = {  // RM0455
   ...CONTROLLERS.h7,
   program: bit(1), erase: bit(2), start: bit(5),
   block: 16,
-  sectors: async (mcu, m, size) =>
-    Array.from({ length: size / 0x2000 }, (_, i) => ({
-      offset: i * 0x2000,
-      select: (i % 128) * bit(6),
-    })),
+  sectors: (mcu, m, size) => makeSectors(size, 0x2000, (i) => (i % 128) * bit(6)),
 };
 
-// Return the flash controller, m: see getMicro()
-const getController = (m) =>
-  CONTROLLERS[m?.series === "h7" && /^[ab]/.test(m.family) ? "h7ab" : m?.series];
+// Return the flash controller, or undefined if it is not supported. m: see getMicro()
+function getController(m) {
+  const name = `${m?.series}${m?.family}`;
+  if (/^g4[78]/.test(name)) return undefined;
+  return CONTROLLERS[/^h7[ab]/.test(name) ? "h7ab" : m?.series];
+}
 
 const isMatching = (dev) => (filter) =>
   dev.vendorId === filter.vendorId && dev.productId === (filter.productId ?? dev.productId);
@@ -325,6 +324,7 @@ async function checkDevice(mcu, c, m, log) {
   }
 }
 
+export const sigIsFlashing = signal(false);
 let isBusy = false; // The probe is in use: flashing, or debugging
 
 // Disconnect the probe
@@ -399,6 +399,7 @@ export async function flashFirmware(
   if (bin.length > size * 1024) throw new Error(`firmware does not fit in ${size} KB`);
   if (isBusy) throw new Error("the debug probe is busy");
   isBusy = true;
+  sigIsFlashing.value = true;
   const close = () => closeProbe(dev);
   let isStarted = false; // onstart() is called
   let isKept = false; // The probe stays connected
@@ -419,6 +420,7 @@ export async function flashFirmware(
     isKept = isDebug;
     return isDebug ? { mcu, close } : undefined;
   } finally {
+    sigIsFlashing.value = false;
     if (!isKept) await close();
     if (!isStarted) await onstart?.(dev);
   }

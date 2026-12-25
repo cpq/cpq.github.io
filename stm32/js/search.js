@@ -1,5 +1,6 @@
 import { html, useEffect, useRef, useSignal } from "./bundle.js";
 import { Input } from "./controls.js";
+import { escapeRegExp, isCmsis, showText } from "./util.js";
 
 const MIN_CHARS = 2; // Shorter words match almost every line
 const MAX_RESULTS = 200;
@@ -8,11 +9,11 @@ const MAX_RESULTS = 200;
 // Order: project files, then CMSIS files of the selected chip, then other CMSIS files
 export function searchFiles(files, text, micro) {
   const chip = (micro ?? "").slice(0, 9); // stm32f756zg -> stm32f756
-  const rank = (path) => (!path.startsWith("cmsis_") ? 0 : chip && path.includes(chip) ? 1 : 2);
+  const rank = (path) => (!isCmsis(path) ? 0 : chip && path.includes(chip) ? 1 : 2);
   const paths = Object.keys(files)
     .filter((path) => typeof files[path] === "string" && !path.startsWith("firmware."))
     .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-  const re = new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+  const re = new RegExp(escapeRegExp(text), "gi");
   const results = [];
 
   for (const path of paths) {
@@ -71,7 +72,7 @@ export function Search({ sigState }) {
       return;
     }
     const timer = setTimeout(() => {
-      sigResults.value = searchFiles(files ?? {}, text, micro);
+      sigResults.value = searchFiles(files, text, micro);
       sigSelected.value = 0;
     }, 150);
     return () => clearTimeout(timer);
@@ -82,11 +83,10 @@ export function Search({ sigState }) {
     box.current.querySelector(".active")?.scrollIntoView({ block: "nearest" });
   }, [sigSelected.value, results]);
 
-  // Open the file at the matched line. The time makes a repeated click work
+  // Open the file at the matched line
   const onselect = ({ path, offset }) => {
     getInput().blur();
-    const moveTo = { path, offset, isHighlight: true, timestamp: Date.now() };
-    sigState.value = { ...sigState.value, file: path, moveTo };
+    showText(sigState, path, offset);
   };
 
   const onkeydown = (ev) => {

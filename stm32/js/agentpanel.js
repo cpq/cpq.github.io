@@ -2,7 +2,7 @@
 
 import { html, useEffect, useLayoutEffect, useRef, useSignal } from "./bundle.js";
 import { clearAgent, offerTools, PROMPT, sigAgent, undo } from "./agent.js";
-import { Button, Icon } from "./controls.js";
+import { Button, Icon, Link } from "./controls.js";
 import { canUndo } from "./tools.js";
 
 // Link in the title of the section
@@ -14,13 +14,6 @@ export const AgentTitle = () => html`AI agent
     onclick=${clearAgent}
   >clear<//>`}`;
 
-const Link = ({ href, children }) => html`<a
-  href=${href}
-  target="_blank"
-  rel="noreferrer"
-  class="text-link hover:underline"
->${children}<//>`;
-
 // How to connect an AI agent to this tab
 function Intro() {
   const sigIsCopied = useSignal(false);
@@ -30,16 +23,12 @@ function Intro() {
     setTimeout(() => (sigIsCopied.value = false), 2000);
   };
   return html`<div class="text-xs text-muted">
-    Claude or ChatGPT can edit, build, flash and debug this project, right in this tab:
-    <ol class="my-2 pl-5 list-decimal">
-      <li>
-        Install a Chrome extension: <${Link}
-          href="https://support.claude.com/en/articles/12012173-getting-started-with-claude-in-chrome"
-        >Claude<//> (needs a paid plan) or <${Link}
-          href="https://learn.chatgpt.com/docs/chrome-extension"
-        >ChatGPT<//>
-      <//>
-      <li>Copy the prompt, change the task and give it to the AI<//>
+    <p class="mb-2">
+      Install the <${Link}
+        href="https://support.claude.com/en/articles/12012173-getting-started-with-claude-in-chrome"
+      >Claude<//> or <${Link}
+        href="https://learn.chatgpt.com/docs/chrome-extension"
+      >ChatGPT<//> extension for Chrome, and give it this prompt with your task:
     <//>
     <${Button} title=${sigIsCopied.value ? "Copied" : "Copy prompt"} onclick=${oncopy} />
   <//>`;

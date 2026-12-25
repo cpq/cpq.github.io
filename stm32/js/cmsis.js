@@ -1,3 +1,5 @@
+// Downloads CMSIS files, and keeps them unpacked in the browser
+
 import { signal } from "./bundle.js";
 import { getMicro } from "./micro.js";
 
@@ -6,130 +8,97 @@ const DB_VERSION = 4; // Increase when paths of the cached files change
 const STORE = "extracted";
 const CORE_VERSION = "5.9.0";
 
-function openDb() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (db.objectStoreNames.contains(STORE)) db.deleteObjectStore(STORE);
-      db.createObjectStore(STORE);
-    };
+// Wait for an IndexedDB request, return its result
+const waitFor = (req) =>
+  new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
+
+// Open the cache, let fn(store) make a request to it, return the result
+async function accessCache(mode, fn) {
+  const req = indexedDB.open(DB_NAME, DB_VERSION);
+  req.onupgradeneeded = () => {
+    const db = req.result;
+    if (db.objectStoreNames.contains(STORE)) db.deleteObjectStore(STORE);
+    db.createObjectStore(STORE);
+  };
+  const db = await waitFor(req);
+  try {
+    return await waitFor(fn(db.transaction(STORE, mode).objectStore(STORE)));
+  } finally {
+    db.close();
+  }
 }
 
-function readCachedFiles(key) {
-  return openDb().then((db) => new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, "readonly");
-    const req = tx.objectStore(STORE).get(key);
-    req.onsuccess = () => resolve(req.result || null);
-    req.onerror = () => reject(req.error);
-    tx.oncomplete = () => db.close();
-  }));
-}
-
-function writeCachedFiles(key, files) {
-  return openDb().then((db) => new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).put(files, key);
-    tx.oncomplete = () => {
-      db.close();
-      resolve();
-    };
-    tx.onerror = () => {
-      db.close();
-      reject(tx.error);
-    };
-  }));
-}
-
-function shouldExtract(spec, name) {
-  return spec.mount === "cmsis_arm"
-    ? name.startsWith("CMSIS/Core/Include/")
-    : name.startsWith("Include/") || name.startsWith("Source/");
-}
-
-async function fetchArchive(spec, log) {
-  log(`Downloading ${spec.mount}`);
-  const res = await fetch(spec.url);
-  if (!res.ok) throw new Error(`Failed to fetch ${spec.url}: ${res.status}`);
-  return res.arrayBuffer();
-}
-
-const loading = {}; // Results of fetchRepo(), by the archive key
-
-// Return files of the archive. Several callers share one download
-function loadRepo(spec, log) {
-  loading[spec.key] ??= fetchRepo(spec, log).catch((err) => {
-    delete loading[spec.key]; // Try again next time
-    throw err;
-  });
-  return loading[spec.key];
-}
-
-async function fetchRepo(spec, log) {
-  const cached = await readCachedFiles(spec.key);
+// Return files of an archive. key: its name in the cache. dir: folder for the files.
+// wanted: regular expression for the paths to unpack
+async function fetchRepo({ key, dir, url, wanted }, log) {
+  const cached = await accessCache("readonly", (store) => store.get(key));
   if (cached) {
-    log(`Using cached extracted ${spec.mount}`);
+    log(`Using cached extracted ${dir}`);
     return cached;
   }
 
-  const bytes = await fetchArchive(spec, log);
-  log(`Extracting ${spec.mount}`);
-  const zip = await JSZip.loadAsync(bytes);
+  log(`Downloading ${dir}`);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Failed to fetch ${url}: ${res.status}`);
+  log(`Extracting ${dir}`);
+  const zip = await JSZip.loadAsync(await res.arrayBuffer());
   const files = {};
   let count = 0;
-  let skipped = 0;
-
   for (const entry of Object.values(zip.files)) {
-    if (entry.dir) continue;
-
-    const name = entry.name.replace(/^[^/]+\//, "");
-    if (!name || !shouldExtract(spec, name)) {
-      skipped++;
-      continue;
-    }
-
-    files[`${spec.mount}/${name}`] = await entry.async("text");
-    count++;
-    if (count % 100 === 0) log(`Extracted ${count} files from ${spec.mount}`);
+    const name = entry.name.replace(/^[^/]+\//, ""); // Everything is in one folder
+    if (entry.dir || !wanted.test(name)) continue;
+    files[`${dir}/${name}`] = await entry.async("text");
+    if (++count % 100 === 0) log(`Extracted ${count} files from ${dir}`);
   }
 
-  await writeCachedFiles(spec.key, files);
-  log(`Cached ${count} extracted files for ${spec.mount} (${skipped} skipped)`);
+  await accessCache("readwrite", (store) => store.put(files, key));
+  log(`Cached ${count} extracted files for ${dir}`);
   return files;
 }
 
-function repoSpecs(micro, board) {
-  const m = getMicro(micro, board);
-  if (!m) throw new Error(`Unsupported MCU: ${micro || "(none)"}`);
+const loading = {}; // Results of fetchRepo(), by the key
 
-  return [
-    {
-      key: `ARM-software/CMSIS_5@${CORE_VERSION}`,
-      mount: "cmsis_arm",
-      url: `cmsis/CMSIS_5-${CORE_VERSION}.zip`,
-    },
-    {
-      key: `STMicroelectronics/cmsis_device_${m.series}@${m.cmsis_repo_version}`,
-      mount: "cmsis_stm32",
-      url: `cmsis/cmsis_device_${m.series}-${m.cmsis_repo_version}.zip`,
-    },
-  ];
+// Like fetchRepo(), but several callers share one download
+function loadRepo(repo, log) {
+  loading[repo.key] ??= fetchRepo(repo, log).catch((err) => {
+    delete loading[repo.key]; // Try again next time
+    throw err;
+  });
+  return loading[repo.key];
 }
 
 export const CMSIS_DIRS = ["cmsis_arm", "cmsis_stm32"]; // Made by mountCmsis()
 export const sigLoading = signal(0); // Number of mountCmsis() calls in progress
 
-export async function mountCmsis(micro, board, { log = () => {} } = {}) {
+// Return CMSIS files for the given MCU: { path: text }
+export async function mountCmsis(micro, log) {
+  const m = getMicro(micro);
+  if (!m) throw new Error(`Unsupported MCU: ${micro || "(none)"}`);
+  const device = `cmsis_device_${m.series}`, version = m.cmsis_repo_version;
+  const repos = [
+    {
+      key: `ARM-software/CMSIS_5@${CORE_VERSION}`,
+      dir: CMSIS_DIRS[0],
+      url: `cmsis/CMSIS_5-${CORE_VERSION}.zip`,
+      wanted: /^CMSIS\/Core\/Include\//,
+    },
+    {
+      key: `STMicroelectronics/${device}@${version}`,
+      dir: CMSIS_DIRS[1],
+      url: `cmsis/${device}-${version}.zip`,
+      wanted: /^(Include|Source)\//,
+    },
+  ];
   sigLoading.value++;
   try {
     const mounted = {};
-    for (const spec of repoSpecs(micro, board)) {
-      const files = await loadRepo(spec, log);
+    for (const repo of repos) {
+      const files = await loadRepo(repo, log);
       Object.assign(mounted, files);
-      log(`Mounted ${Object.keys(files).length} files under ${spec.mount}/`);
+      log(`Mounted ${Object.keys(files).length} files under ${repo.dir}/`);
     }
     return mounted;
   } finally {

@@ -1,6 +1,8 @@
 // Console log, sigState.value.logs. Every entry is { id, text, isSerial }.
 // isSerial is true for the text received from the board
 
+import { update } from "./util.js";
+
 const MAX_ENTRIES = 200;
 
 // Add texts to the logs, return new logs
@@ -12,6 +14,5 @@ export function addEntries(logs, texts, isSerial = false) {
 
 // Print a message of the IDE to the console
 export function appendLog(sigState, text) {
-  const logs = addEntries(sigState.value.logs ?? [], [text]);
-  sigState.value = { ...sigState.value, logs };
+  update(sigState, { logs: addEntries(sigState.value.logs ?? [], [text]) });
 }

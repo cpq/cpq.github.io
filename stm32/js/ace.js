@@ -1,9 +1,16 @@
-'use strict';
-import {useRef, useEffect, useLayoutEffect, html} from  './bundle.js';
+import { html, useEffect, useLayoutEffect, useRef } from "./bundle.js";
+
+// Syntax highlighting, by the file extension
+const MODES = {
+  c: "c_cpp", h: "c_cpp", ino: "c_cpp", js: "javascript", css: "css", html: "html",
+  json: "json", md: "markdown",
+};
+const getMode = (name) =>
+  name.endsWith("Makefile") ? "makefile" : MODES[name.split(".").at(-1)] ?? "text";
 
 // Tab and Enter accept a suggestion. If the word is already complete, Enter starts a new line
-ace.require('ace/autocomplete').Autocomplete.prototype.commands.Return = function({completer}) {
-  const {popup, completions} = completer;
+ace.require("ace/autocomplete").Autocomplete.prototype.commands.Return = ({ completer }) => {
+  const { popup, completions } = completer;
   const isComplete = popup.getData(popup.getRow())?.value === completions.filterText;
   return !isComplete && completer.insertMatch();
 };
@@ -22,137 +29,95 @@ const makeCompleter = (ref) => ({
   },
 });
 
-export function Ace({code, name, readonly = true, onchange, highlightLine, isHidden, showGutter = false, moveToOffset, breakpoints, onbreakpoint, getWords}) {
+// Highlight a line, return the marker
+const addMarker = (session, row, classes, isInFront) =>
+  session.addMarker(new ace.Range(row, 0, row, Infinity), classes, "fullLine", isInFront);
+
+// Text editor. highlightLine: where the firmware is stopped, from 0. moveTo: { offset } to
+// show, a new object each time. breakpoints: line numbers, from 1
+export function Ace({
+  code, name, readonly, onchange, highlightLine, showGutter, moveTo, breakpoints, onbreakpoint, getWords,
+}) {
   const ref = useRef();
 
   // Layout effects run before the next key press. Otherwise, when the user opens
   // another file and types, the text of the old file could go to the new one
-  useLayoutEffect(function() {
-    ref.onchange = onchange;
-    ref.onbreakpoint = onbreakpoint;
-    ref.getWords = getWords;
+  useLayoutEffect(() => {
+    Object.assign(ref, { onchange, onbreakpoint, getWords });
   });
 
-  useLayoutEffect(function() {
-    if (ref.ace) {
-      ref.ace.setReadOnly(readonly);
-      ref.ace.renderer.$cursorLayer.element.style.display = readonly ? "none" : "block";
-    }
-  }, [readonly]);
+  useLayoutEffect(() => {
+    ref.ace = ace.edit(ref.current, {
+      useSvgGutterIcons: false,
+      showInvisibles: false,
+      highlightActiveLine: false,
+      highlightGutterLine: false,
+      theme: "ace/theme/vscode_dark",
+      enableLiveAutocompletion: [makeCompleter(ref)],
+      liveAutocompletionThreshold: 2,
+      tabSize: 2,
+      printMargin: false,
+      showFoldWidgets: false,
+    });
+    window.require ??= () => {};
+    ref.ace.session.on("change", (delta) => {
+      if (!ref.isLoading) ref.onchange(ref.ace.getValue(), delta);
+    });
+    // Click on the left margin sets or removes a breakpoint, instead of selecting the line
+    ref.ace.on("guttermousedown", (ev) => {
+      const isLine = ev.domEvent.target.closest?.(".ace_gutter-cell");
+      if (!isLine || ev.getButton() !== 0 || !ref.onbreakpoint) return;
+      ev.stop();
+      ref.onbreakpoint(ev.getDocumentPosition().row + 1);
+    });
+  }, []);
 
-  useLayoutEffect(function() {
-    if (!ref.current) return;
-    if (!ref.ace) {
-      ref.ace = ace.edit(ref.current, {
-        useSvgGutterIcons: false,
-        showInvisibles: false,
-        highlightActiveLine: false,
-        highlightGutterLine: false,
-        theme: 'ace/theme/vscode_dark',
-        enableLiveAutocompletion: [makeCompleter(ref)],
-        liveAutocompletionThreshold: 2,
-        //enableEmmet: true,
-        tabSize: 2,
-        printMargin: false,
-        showFoldWidgets: false,
-        showGutter,
-      });
-      if (readonly) ref.ace.setReadOnly(readonly);
-      ref.ace.renderer.$cursorLayer.element.style.display = readonly ? "none" : "block";
-      ref.ace.session.on('change', function(a, b) {
-        if (ref.ignorechange == false) {
-          const lineNumber = a.start.row;
-          ref.onchange && ref.onchange(ref.ace.getValue(), lineNumber, a);
-        }
-      });
-      // Click on the left margin sets or removes a breakpoint, instead of selecting the line
-      ref.ace.on('guttermousedown', function(ev) {
-        const isLine = ev.domEvent.target.closest?.('.ace_gutter-cell');
-        if (!isLine || ev.getButton() !== 0 || !ref.onbreakpoint) return;
-        ev.stop();
-        ref.onbreakpoint(ev.getDocumentPosition().row + 1);
-      });
-    }
-    if (!window.require) window.require = function() {};
-    let lang = '';
-    if (name.endsWith('.js')) lang = 'javascript';
-    if (name.endsWith('.c')) lang = 'c_cpp';
-    if (name.endsWith('.h')) lang = 'c_cpp';
-    if (name.endsWith('.ino')) lang = 'c_cpp';
-    if (name.endsWith('.css')) lang = 'css';
-    if (name.endsWith('.html')) lang = 'html';
-    if (name.endsWith('.json')) lang = 'json';
-    if (name.endsWith('Makefile')) lang = 'makefile';
-    if (name.endsWith('.md')) lang = 'markdown';
-    ref.ace.session.setMode(`ace/mode/${lang || 'text'}`);
+  useLayoutEffect(() => {
+    ref.ace.session.setMode(`ace/mode/${getMode(name)}`);
   }, [name]);
 
-  useEffect(() => {
-    if (!ref.current || !ref.ace) return;
+  useLayoutEffect(() => {
+    ref.ace.setReadOnly(readonly);
+    ref.ace.renderer.$cursorLayer.element.style.display = readonly ? "none" : "block";
+  }, [readonly]);
 
-    if (ref.ace.session.highlightLineMarker) {
-      ref.ace.session.removeMarker(ref.ace.session.highlightLineMarker);
-    }
-
-    if (highlightLine && highlightLine > -1) {
-      ref.ace.session.highlightLineMarker = ref.ace.session.addMarker(
-        new ace.Range(highlightLine, 0, highlightLine, Infinity),
-        "ace-highlight-line",
-        "fullLine"
-      );
-      ref.ace.scrollToLine(highlightLine, true, true, () => {});
-    }
-  }, [highlightLine, name]);
-
-  // Breakpoints are line numbers, they start from 1
-  useLayoutEffect(function() {
-    ref.ace?.session.setBreakpoints((breakpoints ?? []).map((line) => line - 1));
-  }, [name, code, breakpoints]);
-
-  useLayoutEffect(function() {
-    ref.ace?.setOption('showGutter', showGutter);
-    ref.current?.classList.toggle('has-breakpoints', !!onbreakpoint);
+  useLayoutEffect(() => {
+    ref.ace.setOption("showGutter", showGutter);
+    ref.current.classList.toggle("has-breakpoints", !!onbreakpoint);
   }, [showGutter, !!onbreakpoint]);
+
+  useLayoutEffect(() => {
+    ref.ace.session.setBreakpoints((breakpoints ?? []).map((line) => line - 1));
+  }, [name, code, breakpoints]);
 
   // Show the text, unless it is what the user has just typed. Setting the session
   // value clears the undo history, so that undo can't bring back another file
-  useLayoutEffect(function() {
-    if (!ref.ace) return;
+  useLayoutEffect(() => {
     if (ref.name === name && ref.ace.getValue() === code) return;
     ref.name = name;
-    ref.ignorechange = true;
+    ref.isLoading = true;
     ref.ace.session.setValue(code);
     ref.ace.scrollToRow(0);
     ref.ace.renderer.scrollToX(0);
-    ref.ignorechange = false;
+    ref.isLoading = false;
   }, [name, code]);
 
   useEffect(() => {
-    if(!isHidden) {
-      // force ace to rerender content
-      ref.ace?.resize(true);
-    }
-  }, [isHidden])
+    if (ref.marker) ref.ace.session.removeMarker(ref.marker);
+    ref.marker = null;
+    if (!(highlightLine > 0)) return;
+    ref.marker = addMarker(ref.ace.session, highlightLine, "ace-highlight-line");
+    ref.ace.scrollToLine(highlightLine, true, true, () => {});
+  }, [highlightLine, name]);
 
   useEffect(() => {
-    if(ref.ace && (moveToOffset?.offset ?? null) !== null) {
-      const pos = ref.ace.session.getDocument().indexToPosition(moveToOffset.offset, 0);
-      ref.ace.gotoLine(pos.row + 1, pos.column, true);
-
-      if(moveToOffset.isHighlight) {
-        const highlightMarkerId = ref.ace.session.addMarker(
-          new ace.Range(pos.row, 0, pos.row, Infinity),
-          "ace-highlight-line-tmp",
-          "fullLine",
-          true
-        );
-
-        setTimeout(() => {
-          ref.ace.session.removeMarker(highlightMarkerId);
-        }, 1500)
-      }
-    }
-  }, [moveToOffset?.path, moveToOffset?.offset, moveToOffset?.isHighlight, moveToOffset?.timestamp, ref.ace])
+    if (!moveTo) return;
+    const { session } = ref.ace;
+    const { row, column } = session.getDocument().indexToPosition(moveTo.offset, 0);
+    ref.ace.gotoLine(row + 1, column, true);
+    const marker = addMarker(session, row, "ace-highlight-line-tmp", true);
+    setTimeout(() => session.removeMarker(marker), 1500);
+  }, [moveTo]);
 
   return html`<div class="ace-container" ref=${ref} />`;
-};
+}

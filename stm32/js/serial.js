@@ -4,6 +4,7 @@ import { html, signal, useEffect } from "./bundle.js";
 import { Button, Tooltip } from "./controls.js";
 import { findProbe } from "./flash.js";
 import { addEntries, appendLog } from "./log.js";
+import { sleep, update } from "./util.js";
 
 const BAUD_RATE = 115200; // The same as in main.c
 const DIALOG_DELAY = 500; // Milliseconds. A dialog that gets closed faster was not closed by the user
@@ -82,7 +83,7 @@ let isOpening = false;        // connect() is in progress
 const declined = new Set();   // Serial numbers of probes whose port the user has refused to choose
 let pending = "";             // Received text which is not in the logs yet
 
-const savePort = (sigState, id) => (sigState.value = { ...sigState.value, serial: id });
+const savePort = (sigState, id) => update(sigState, { serial: id });
 
 // Connect the console to the port, unless it is already connected
 async function connect(sigState, port) {
@@ -92,7 +93,7 @@ async function connect(sigState, port) {
   const flush = () => {
     const logs = addText(sigState.value.logs ?? [], pending);
     pending = "";
-    sigState.value = { ...sigState.value, logs };
+    update(sigState, { logs });
   };
   const ontext = (text) => {
     if (!pending && text) setTimeout(flush, 100);
@@ -134,7 +135,7 @@ async function allowProbePort(sigState, dev) {
   appendLog(sigState, "New board: choose its serial port in the browser dialog");
   for (let i = 0; i < 3; i++) {
     // The dialog that has asked for the USB device is still closing, and closes this one too
-    await new Promise((resolve) => setTimeout(resolve, DIALOG_DELAY));
+    await sleep(DIALOG_DELAY);
     const start = Date.now();
     const err = await navigator.serial.requestPort({ filters }).then(() => null, (e) => e);
     if (!err) return;
@@ -212,8 +213,6 @@ export function ConnectButton({ sigState }) {
       aria-label=${title}
       onclick=${onclick}
     />
-    ${sigDevice.value
-      ? html`<span class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-green-400" />`
-      : null}
+    ${sigDevice.value && html`<span class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-green-400" />`}
   <//>`;
 }

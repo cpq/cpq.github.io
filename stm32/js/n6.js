@@ -2,9 +2,9 @@
 // flash. At power on, its boot ROM copies the firmware from the external flash to RAM.
 // We do that, too: then the firmware starts regardless of the boot mode jumpers
 
-const CPUID = 0xe000ed00, AIRCR = 0xe000ed0c;
-const DHCSR = 0xe000edf0, DCRSR = 0xe000edf4, DCRDR = 0xe000edf8, DEMCR = 0xe000edfc;
-const FP_CTRL = 0xe0002000; // Hardware breakpoints
+import { AIRCR, CPUID, DCRDR, DCRSR, DEMCR, DHCSR, FP_CTRL } from "./cpu.js";
+import { sleep } from "./util.js";
+
 const SYSTICK = 0xe000e010, ICER = 0xe000e180, ICPR = 0xe000e280; // Interrupts
 const RCC = 0x56028000, PWR = 0x56024800, SYSCFG = 0x56008000, GPION = 0x56023400;
 const XSPIM = 0x5802b400, XSPI = 0x5802a000; // Flash interface, XSPI2
@@ -16,8 +16,6 @@ const CCR = XSPI + 0x100, TCR = XSPI + 0x108, IR = XSPI + 0x110;
 
 const FLASH_START = 0x70000000;
 const HEADER_SIZE = 0x400, SECTOR_SIZE = 0x1000, PAGE_SIZE = 256;
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Reset the MCU and stop it. Only the boot ROM, or the firmware, opens the debug port, see
 // hal_debug_init(). So let it start, and halt it then

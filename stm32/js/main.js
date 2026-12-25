@@ -7,21 +7,22 @@ import { Toolbar, download } from "./toolbar.js";
 import { Button, Tooltip } from "./controls.js";
 import { hexDump } from "./hex.js";
 import { Sidebar } from "./sidebar.js";
-import { Ace} from "./ace.js";
+import { Ace } from "./ace.js";
 import { Panels } from "./panel.js";
 import { DebugPanel } from "./debugpanel.js";
 import { resumeDebug, sigDebug, toggleBreakpoint } from "./debug.js";
 import { shiftLines } from "./lines.js";
 import { getWords } from "./complete.js";
 import { ConnectButton } from "./serial.js";
-import { addEntries, appendLog } from "./log.js";
+import { addEntries } from "./log.js";
+import { isCmsis, update } from "./util.js";
 
 // Return the state to keep in localStorage: without CMSIS, built binaries and the last
 // opened search result
 function persistentState(state) {
   const files = {};
-  for (const [name, text] of Object.entries(state.files ?? {})) {
-    if (!name.startsWith("cmsis_") && typeof text === "string") files[name] = text;
+  for (const [name, text] of Object.entries(state.files)) {
+    if (!isCmsis(name) && typeof text === "string") files[name] = text;
   }
   return { ...state, files, logs: (state.logs ?? []).slice(-50), moveTo: null };
 }
@@ -47,24 +48,23 @@ function Intro() {
 
 function Editor({sigState}) {
   const file = sigState.value.file ?? '';
-  const files = sigState.value.files ?? {};
+  const { files, moveTo } = sigState.value; // moveTo: see showText()
   const data = files[file] ?? '';
-  const moveTo = sigState.value.moveTo; // Search result to show: { path, offset, ... }
   const isBinary = typeof data !== 'string';
   const text = useMemo(() => isBinary ? hexDump(data) : data, [data]);
   // CMSIS is not a part of the project, it is downloaded for every build
   // While debugging, line numbers must match the running firmware
   const debug = sigDebug.value;
   const stop = debug?.stack?.[0]; // Where the firmware is stopped
-  const isEditable = file in files && !isBinary && !file.startsWith("cmsis_") && !debug;
+  const isEditable = file in files && !isBinary && !isCmsis(file) && !debug;
   const isSource = !isBinary && /\.[chsS]$/.test(file); // Can have breakpoints
   const breakpoints = sigState.value.breakpoints?.[file];
-  const onchange = (text, lineNumber, delta) => {
+  const onchange = (text, delta) => {
     const changed = { ...sigState.value.files, [file]: text };
     const all = sigState.value.breakpoints ?? {};
     const moved = { ...all, [file]: shiftLines(all[file] ?? [], delta) };
     // isEdited: changed since the project was created, isStale: since the last build
-    sigState.value = { ...sigState.value, files: changed, breakpoints: moved, isEdited: true, isStale: true };
+    update(sigState, { files: changed, breakpoints: moved, isEdited: true, isStale: true });
   };
 
   // The open file can be missing, for example a built one after a page refresh.
@@ -92,7 +92,7 @@ function Editor({sigState}) {
     onbreakpoint=${isSource ? (line) => toggleBreakpoint(sigState, file, line) : null}
     getWords=${isSource ? (text) => getWords({ ...files, [file]: text }, sigState.value.micro) : null}
     highlightLine=${stop?.path === file ? stop.line - 1 : null}
-    moveToOffset=${moveTo?.path === file ? moveTo : null}
+    moveTo=${moveTo?.path === file ? moveTo : null}
   />
 <//>`;
 }
@@ -108,7 +108,7 @@ function Console({sigState}) {
   };
   const onclear = () => {
     isAtEnd.current = true;
-    sigState.value = { ...sigState.value, logs: [] };
+    update(sigState, { logs: [] });
   };
   // Must run right after new lines are added. Otherwise, onscroll() can see them
   // before we scroll, and take that for the user scrolling back
@@ -148,7 +148,8 @@ function loadState() {
   // Older versions stored logs as strings
   if (typeof state.logs?.[0] === "string") state.logs = addEntries([], state.logs);
   // cmsis_arm/ was cmsis_core/, cmsis_stm32/ was cmsis_h5/, cmsis_f7/, etc
-  const makefile = state.files?.Makefile;
+  state.files ??= {};
+  const makefile = state.files.Makefile;
   if (makefile) {
     state.files.Makefile = makefile
       .replaceAll("cmsis_core", "cmsis_arm")
@@ -177,7 +178,6 @@ function App() {
     { name: "debugger", size: 22, content: h(DebugPanel, { sigState }) },
   ]} />`;
 
-  // console.log(sigState.value);
   return html` <div
     class="h-full flex flex-col bg-editor text-ink text-sm"
   >

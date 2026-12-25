@@ -1,11 +1,24 @@
-import { h, html, render, useEffect, useRef, useSignal } from "./bundle.js";
-
+import { h, html, useSignal } from "./bundle.js";
 import { ICONS } from "./icons.js";
 export const Icon = ({ name, css, classes, ...rest}) => html`
   <svg viewBox="0 0 32 32" ...${rest} class=${classes}
   style="fill:none; stroke: currentColor; stroke-linecap: round; stroke-width: 2px;
   stroke-linejoin: round; width:1rem; height:1rem; ${css ?? ''}"
   dangerouslySetInnerHTML=${{ __html: ICONS[name] }} />`;
+
+// Link to another site
+export const Link = ({ href, classes = "text-link hover:underline", children, ...rest }) => html`<a
+  href=${href}
+  target="_blank"
+  rel="noreferrer"
+  class=${classes}
+  ...${rest}
+>${children}<//>`;
+
+// Vertical lines at the left of a row in a tree
+export const Indent = ({ level }) => html`<div class="flex-none self-stretch flex -mr-1.5">
+  ${Array.from({ length: level }, () => html`<span class="ml-[6px] w-[10px] border-l border-edge/60" />`)}
+<//>`;
 
 // Mark of a folder in a tree
 export const Caret = ({ isOpen }) => html`<${Icon}
@@ -63,14 +76,16 @@ const RED = `enabled:text-red-300 enabled:bg-red-500/15 enabled:ring-red-500/75
 
 // Animated only under the mouse. Otherwise, buttons flicker when the page loads: they fade
 // from the default look, because Tailwind adds its CSS a bit later
-export function Button({title, onclick, disabled, ref, classes, icon, isRed, ...rest}) {
+// isBusy: show a spinner
+export function Button({ title, onclick, disabled, classes, icon, isRed, isBusy, ...rest }) {
   const sigSpin = useSignal(false);
-  const cb = function(ev) {
-    const res = onclick ? onclick() : null;
-    if (res && typeof (res.catch) === 'function') {
-      sigSpin.value = true;
-      res.finally(() => sigSpin.value = false);
-    }
+  const isSpinning = isBusy || sigSpin.value;
+  // If onclick() returns a promise, show a spinner until it is done
+  const onpress = () => {
+    const promise = onclick?.();
+    if (!promise?.finally) return;
+    sigSpin.value = true;
+    promise.finally(() => (sigSpin.value = false));
   };
   const styles = `ring-1 ring-inset ${isRed ? RED : BLUE}
     enabled:active:scale-95 hover:transition
@@ -79,29 +94,30 @@ export function Button({title, onclick, disabled, ref, classes, icon, isRed, ...
   return html`
 <button type="button"
   class="relative inline-flex justify-center items-center h-6 rounded px-2.5 font-semibold ${styles} ${classes ?? ''}"
-  ...${rest} ref=${ref} onclick=${cb} disabled=${disabled || sigSpin.value} >
-  ${sigSpin.value ? html`
+  ...${rest} onclick=${onpress} disabled=${disabled || isSpinning} >
+  ${isSpinning && html`
     <span
       aria-hidden="true"
       class="absolute inset-0 flex items-center justify-center"
     >
       <span class="h-3 w-3 rounded-full border-2 border-link/30 border-t-link animate-spin"><//>
     <//>
-  ` : null}
-  <span class="inline-flex items-center gap-2 ${sigSpin.value ? 'opacity-0' : ''}">
+  `}
+  <span class="inline-flex items-center gap-2 ${isSpinning ? 'opacity-0' : ''}">
     <span class=${title ? '' : 'hidden'}>${title}<//>
     <${Icon} name=${icon} classes="${icon ? '' : 'hidden'}" />
   <//>
 <//>`
 };
 
-// Icon buttons without gaps between them. buttons: list of [title, icon, isEnabled, onclick].
-// align: see Tooltip
+// Icon buttons without gaps between them. buttons: list of [title, icon, isEnabled, onclick,
+// isBusy]. align: see Tooltip
 export const ButtonSet = ({ buttons, align }) => html`<div class="flex items-center">
-  ${buttons.map(([title, icon, isEnabled, onclick], i) => html`<${Tooltip} text=${title} align=${align}>
+  ${buttons.map(([title, icon, isEnabled, onclick, isBusy], i) => html`<${Tooltip} text=${title} align=${align}>
     <${Button}
       icon=${icon}
       isRed=${icon === "stop"}
+      isBusy=${isBusy}
       classes="focus-visible:z-10 ${i > 0 ? "rounded-l-none -ml-px" : ""}
         ${i < buttons.length - 1 ? "rounded-r-none" : ""}"
       aria-label=${title}
