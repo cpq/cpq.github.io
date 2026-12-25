@@ -42,30 +42,19 @@ const Item = ({ text, isError }) => html`<div
   <span class="min-w-0 truncate" title=${text}>${text}<//>
 <//>`;
 
-// The AI agent wants to do something that the user must allow
-const Approval = ({ text, resolve }) => html`<div class="p-2 rounded ring-1 ring-inset ring-accent">
-  <div class="mb-2">Allow the AI agent to do this? <b>${text}<//><//>
-  <div class="flex flex-wrap gap-2">
-    <${Button} title="Allow" onclick=${() => resolve("yes")} />
-    <${Button} title="Always allow" onclick=${() => resolve("always")} />
-    <${Button} title="Don't allow" isRed=${true} onclick=${() => resolve("no")} />
-  <//>
-<//>`;
-
 export function AgentPanel({ sigState }) {
-  const { items, approval, result } = sigAgent.value;
+  const { items, result } = sigAgent.value;
   const box = useRef();
   useEffect(() => offerTools(sigState), []);
   useLayoutEffect(() => {
     box.current.scrollTop = box.current.scrollHeight; // Show the last action
-  }, [items, approval]);
+  }, [items]);
 
   // The AI agent reads the text of <article>, it can be hidden
   return html`
     <div ref=${box} class="flex-grow min-h-0 overflow-auto px-3 py-1 flex flex-col gap-1">
       ${!items.length && html`<${Intro} />`}
       ${items.map((x) => html`<${Item} key=${x.id} ...${x} />`)}
-      ${approval && html`<${Approval} ...${approval} />`}
       ${canUndo(sigState.value) && html`<div class="mt-1">
         <${Button} title="Undo changes" onclick=${() => undo(sigState)} />
       <//>`}

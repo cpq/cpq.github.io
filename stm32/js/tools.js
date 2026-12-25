@@ -164,9 +164,9 @@ async function readPeripheral(sigState, { peripheral, register }) {
 const string = (description) => ({ type: "string", description });
 const integer = (description) => ({ type: "integer", description });
 
-// Each tool is { name, description, properties, required, title, needsApproval, run }.
+// Each tool is { name, description, properties, required, title, run }.
 // properties: the input, as in JSON schema. title(input): shown in the chat.
-// needsApproval(input): ask the user first. run(sigState, input): returns text for Claude
+// run(sigState, input): returns text for Claude
 export const TOOLS = [
   {
     name: "list_files",
@@ -272,7 +272,6 @@ export const TOOLS = [
     properties: {},
     required: [],
     title: () => "Flash the board",
-    needsApproval: () => true,
     run: (sigState) => {
       checkBuildable(sigState.value);
       checkNotDebugging();
@@ -302,7 +301,6 @@ export const TOOLS = [
     properties: { command: { type: "string", enum: Object.keys(COMMANDS) } },
     required: ["command"],
     title: ({ command = "" }) => `Debugger: ${String(command).replace("_", " ")}`,
-    needsApproval: ({ command }) => command === "start",
     run: runDebugger,
   },
   {

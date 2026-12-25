@@ -182,14 +182,17 @@ const isMatching = (dev) => (filter) =>
 export const findProbe = (dev) => PROBES.find((probe) => probe.filters.some(isMatching(dev)));
 
 // Return a connected USB probe. If the user has already allowed exactly one,
-// take it. Otherwise, let the user choose
+// take it. Otherwise, let the user choose. Browsers allow to ask only shortly after a click,
+// that's why it fails when an AI agent starts flashing with a new probe
 async function selectDevice() {
   if (!navigator.usb) throw new Error("this browser has no WebUSB support, use Chrome or Edge");
   const devices = (await navigator.usb.getDevices()).filter(findProbe);
   if (devices.length === 1) return devices[0];
   const filters = PROBES.flatMap((probe) => probe.filters);
   return navigator.usb.requestDevice({ filters }).catch((err) => {
-    throw err.name === "NotFoundError" ? new Error("no debug probe selected") : err;
+    if (err.name === "NotFoundError") throw new Error("no debug probe selected");
+    if (err.name !== "SecurityError") throw err;
+    throw new Error("the browser needs the user to press the flash button once, and choose the probe");
   });
 }
 
