@@ -1,7 +1,7 @@
 // Copyright (c) 2022-2026 Cesanta Software Limited
 // All rights reserved
 //
-// Datasheet: RM0481, devboard manual: UM3115
+// Datasheet: RM0481 (H563), RM0517 (H5E5), devboard manual: UM3115 (H563), UM3601 (H5E5)
 // https://www.st.com/resource/en/reference_manual/rm0481-stm32h563h573-and-stm32h562-armbased-32bit-mcus-stmicroelectronics.pdf
 // Alternate functions: https://www.st.com/resource/en/datasheet/stm32h563vi.pdf
 
@@ -30,7 +30,24 @@ extern uint32_t SystemCoreClock;
 #define PINNO(pin) (pin & 255)
 #define PINBANK(pin) (pin >> 8)
 
-#ifndef HAL_ETH_PINS
+#ifdef RCC_CCIPR4_ETHCLKSEL
+#define HAL_ETH_CLK_OUT  // H5E5: the chip gives a clock to the Ethernet PHY
+#endif
+
+#if !defined(HAL_ETH_PINS) && defined(HAL_ETH_CLK_OUT)
+// Nucleo-H5E5ZJ, see UM3601 section 7.11
+#define HAL_ETH_PINS  \
+  PIN('A', 1), /* ETH_REF_CLK */ \
+  PIN('A', 2), /* ETH_MDIO */ \
+  PIN('A', 5), /* ETH_TX_EN */ \
+  PIN('B', 12), /* ETH_TXD0 */ \
+  PIN('C', 1), /* ETH_MDC */ \
+  PIN('C', 4), /* ETH_RXD0 */ \
+  PIN('C', 5), /* ETH_RXD1 */ \
+  PIN('D', 1), /* ETH_CRS_DV */ \
+  PIN('D', 4), /* ETH_CLK, 25 MHz for the PHY */ \
+  PIN('G', 12) /* ETH_TXD1 */
+#elif !defined(HAL_ETH_PINS)
 #define HAL_ETH_PINS  \
   PIN('A', 1), /* ETH_REF_CLK */ \
   PIN('A', 2), /* ETH_MDIO */ \
@@ -55,6 +72,11 @@ enum {
 };
 // Make sure your chip package uses the internal LDO, otherwise set PLL1_N = 200
 enum { PLL1_HSI = 64, PLL1_M = 32, PLL1_N = 250, PLL1_P = 2 };
+#ifdef HAL_ETH_CLK_OUT
+enum { PLL1_Q = 20 };  // 25 MHz, for the Ethernet PHY and RNG
+#else
+enum { PLL1_Q = 1 };
+#endif
 #define SYS_FREQUENCY \
   ((PLL1_HSI * PLL1_N / PLL1_M / PLL1_P / (BIT(HAL_HPRE - 7))) * 1000000)
 #define AHB_FREQUENCY SYS_FREQUENCY
@@ -161,6 +183,10 @@ static inline void hal_ethernet_init(void) {
     hal_gpio_init(pins[i], HAL_GPIO_MODE_AF, HAL_GPIO_OTYPE_PUSH_PULL, HAL_GPIO_SPEED_INSANE,
               HAL_GPIO_PULL_NONE, 11);  // 11 is the Ethernet function
   }
+#ifdef HAL_ETH_CLK_OUT
+  RCC->CCIPR4 |= RCC_CCIPR4_ETHCLKSEL;  // PHY clock source is pll1_q_ck
+  RCC->AHB1ENR |= RCC_AHB1ENR_ETHCKEN;  // Enable PHY clock
+#endif
   NVIC_EnableIRQ(ETH_IRQn);           // Setup Ethernet IRQ handler
   RCC->APB3ENR |= RCC_APB3ENR_SBSEN;  // Enable SBS clock
   CLRSET(SBS->PMCR, SBS_PMCR_ETH_SEL_PHY, SBS_PMCR_ETH_SEL_PHY_2);  // RMII
@@ -201,7 +227,7 @@ static inline void hal_clock_init(void) {
   while ((RCC->CR & RCC_CR_HSIRDY) == 0) (void) 0;  // Wait until done
   RCC->CFGR2 = (HAL_PPRE3 << 12) | (HAL_PPRE2 << 8) | (HAL_PPRE1 << 4) | (HAL_HPRE << 0);
   RCC->PLL1DIVR =
-      ((PLL1_P - 1) << 9) | ((PLL1_N - 1) << 0);  // Set PLL1_P PLL1_N
+      ((PLL1_Q - 1) << 16) | ((PLL1_P - 1) << 9) | ((PLL1_N - 1) << 0);  // Set PLL1_Q PLL1_P PLL1_N
   // Enable P and Q divider outputs; set PLL1_M, select HSI as source,
   // !PLL1VCOSEL, PLL1RGE=0
   RCC->PLL1CFGR =

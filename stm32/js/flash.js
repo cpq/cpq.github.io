@@ -38,6 +38,8 @@ const DEVICES = {
   0x461: { name: "STM32L49x/L4Ax", match: /^l4(96|a6)$/ },
   0x462: { name: "STM32L45x/L46x", match: /^l4(51|52|62)$/ },
   0x464: { name: "STM32L41x/L42x", match: /^l4(12|22)$/ },
+  0x47a: { name: "STM32H5Ex/H5Fx", match: /^h5[ef]/ },
+  0x480: { name: "STM32H7A3/B0/B3", match: /^h7(a3|b0|b3)$/ },
   0x483: { name: "STM32H72x/H73x", match: /^h7(23|25|30|33|35)$/ },
   0x484: { name: "STM32H56x/H57x", match: /^h563$/ },
 };
@@ -135,6 +137,22 @@ const CONTROLLERS = {
     },
   },
 };
+
+// H7A3, H7B0, H7B3: other bits in the control register, smaller sectors and blocks
+CONTROLLERS.h7ab = {  // RM0455
+  ...CONTROLLERS.h7,
+  program: bit(1), erase: bit(2), start: bit(5),
+  block: 16,
+  sectors: async (mcu, m, size) =>
+    Array.from({ length: size / 0x2000 }, (_, i) => ({
+      offset: i * 0x2000,
+      select: (i % 128) * bit(6),
+    })),
+};
+
+// Return the flash controller, m: see getMicro()
+const getController = (m) =>
+  CONTROLLERS[m?.series === "h7" && /^[ab]/.test(m.family) ? "h7ab" : m?.series];
 
 const isMatching = (dev) => (filter) =>
   dev.vendorId === filter.vendorId && dev.productId === (filter.productId ?? dev.productId);
@@ -284,7 +302,7 @@ const closeProbe = (dev) => dev.close().catch(() => {}).finally(() => (isBusy = 
 // getFirmware() returns null. Does not need a click: the user has already chosen the probe
 export async function attachFirmware(getFirmware, micro, log) {
   const m = getMicro(micro);
-  const c = CONTROLLERS[m?.series];
+  const c = getController(m);
   const devices = ((await navigator.usb?.getDevices()) ?? []).filter(findProbe);
   if (!c || devices.length !== 1) throw new Error("the debug probe is not connected");
   if (isBusy) throw new Error("the debug probe is busy");
@@ -332,7 +350,7 @@ export async function flashFirmware(
   getFirmware, micro, log, { onselect, onopen, onstart, isDebug = false } = {},
 ) {
   const m = getMicro(micro);
-  const c = CONTROLLERS[m?.series];
+  const c = getController(m);
   if (!c) throw new Error(`flashing ${micro} is not supported`);
   if (isBusy) throw new Error("the debug probe is busy");
 

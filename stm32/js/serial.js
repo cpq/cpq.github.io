@@ -6,6 +6,7 @@ import { findProbe } from "./flash.js";
 import { addEntries, appendLog } from "./log.js";
 
 const BAUD_RATE = 115200; // The same as in main.c
+const DIALOG_DELAY = 500; // Milliseconds. A dialog that gets closed faster was not closed by the user
 
 // USB IDs of the port. Browsers give no other way to tell one port from another
 function getPortId(port) {
@@ -78,7 +79,7 @@ export async function openPort(port, ontext, onclose) {
 const sigDevice = signal(""); // Name of the connected device
 let closePort = null;         // Closes the current port, null if not connected
 let isOpening = false;        // connect() is in progress
-let isDeclined = false;       // User has refused to choose a port for the debug probe
+const declined = new Set();   // Serial numbers of probes whose port the user has refused to choose
 let pending = "";             // Received text which is not in the logs yet
 
 const savePort = (sigState, id) => (sigState.value = { ...sigState.value, serial: id });
@@ -124,14 +125,25 @@ async function findProbePort(dev) {
 }
 
 // Make sure we can use the serial port of the debug probe. If the user has not
-// allowed that yet, ask. Browsers let us ask only shortly after a click
+// allowed that yet, ask. Browsers remember the answer for every board separately,
+// and let us ask only shortly after a click
 async function allowProbePort(sigState, dev) {
-  if (!navigator.serial || closePort || isDeclined || (await findProbePort(dev))) return;
+  if (!navigator.serial || closePort || declined.has(dev.serialNumber)) return;
+  if (await findProbePort(dev)) return;
   const filters = [{ usbVendorId: dev.vendorId, usbProductId: dev.productId }];
-  await navigator.serial.requestPort({ filters }).catch((err) => {
-    if (err.name === "NotFoundError") isDeclined = true;
-    else appendLog(sigState, "Press the connect button to see the serial output");
-  });
+  appendLog(sigState, "New board: choose its serial port in the browser dialog");
+  for (let i = 0; i < 3; i++) {
+    // The dialog that has asked for the USB device is still closing, and closes this one too
+    await new Promise((resolve) => setTimeout(resolve, DIALOG_DELAY));
+    const start = Date.now();
+    const err = await navigator.serial.requestPort({ filters }).then(() => null, (e) => e);
+    if (!err) return;
+    const isCancelled = err.name === "NotFoundError";
+    if (isCancelled && Date.now() - start < DIALOG_DELAY) continue; // Closed by the browser
+    if (isCancelled) declined.add(dev.serialNumber);
+    appendLog(sigState, `Serial port is not chosen: ${err.message}`);
+    return;
+  }
 }
 
 // Disconnect the console, if it is connected to the serial port of the debug probe.
@@ -144,6 +156,7 @@ async function closeProbePort(sigState, dev) {
 async function connectProbePort(sigState, dev) {
   const port = await findProbePort(dev);
   if (port) await connect(sigState, port);
+  else if (!closePort) appendLog(sigState, "Press the connect button to see the serial output");
 }
 
 // Options for flashFirmware(), which let it use the serial port of the debug probe.

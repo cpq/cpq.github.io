@@ -1,5 +1,7 @@
 // Peripheral registers. Names and addresses come from the CMSIS header of the chip
 
+import { getMicro } from "./micro.js";
+
 const SIZES = { uint8_t: 1, uint16_t: 2, uint32_t: 4 };
 const MAX_ITEMS = 64; // Longer arrays are memory, not registers
 
@@ -148,11 +150,8 @@ let last = {}; // The last parsed header, and its peripherals
 
 // Return peripherals of the selected MCU, see parseHeader(). Empty until CMSIS is loaded
 export function getPeripherals({ files = {}, micro }) {
-  const prefix = `/${micro?.slice(0, 9)}`; // stm32f756zg -> stm32f756
-  const path = Object.keys(files).find(
-    (x) => x.startsWith("cmsis_stm32/") && x.endsWith(".h") && x.includes(prefix),
-  );
-  if (!path) return [];
+  const path = `cmsis_stm32/Include/${getMicro(micro ?? "")?.device}.h`;
+  if (!files[path]) return [];
   if (last.header !== files[path]) last = { header: files[path], list: parseHeader(files[path]) };
   return last.list;
 }

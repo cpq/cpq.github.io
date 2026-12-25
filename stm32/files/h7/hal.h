@@ -1,6 +1,7 @@
 // Copyright (c) 2022-2025 Cesanta Software Limited
 // Datasheet: RM0468 (H72x, H73x), RM0433 (H742, H743, H750, H753), RM0399 (H745,
-// H747, H755, H757), devboard manual: UM2407. Sections below refer to RM0468
+// H747, H755, H757), RM0455 (H7A3, H7B0, H7B3), devboard manual: UM2407. Sections
+// below refer to RM0468
 // https://www.st.com/resource/en/reference_manual/rm0468-stm32h723733-stm32h725735-and-stm32h730-value-line-advanced-armbased-32bit-mcus-stmicroelectronics.pdf
 // https://www.st.com/resource/en/user_manual/um2407-stm32h7-nucleo144-boards-mb1364-stmicroelectronics.pdf
 // Alternate functions: https://www.st.com/resource/en/datasheet/stm32h723.pdf
@@ -17,6 +18,13 @@
 
 #if __has_include("mongoose_config.h")
 #include "mongoose_config.h"  // Can override settings below, e.g. HAL_ETH_PINS
+#endif
+
+#ifdef PWR_SRDCR_VOS  // H7A3, H7B0, H7B3 have the same registers with other names
+#define D1CFGR CDCFGR1
+#define D2CFGR CDCFGR2
+#define D3CFGR SRDCFGR
+#define D3CR SRDCR
 #endif
 
 extern bool hal_timer_expired(volatile uint64_t *t, uint64_t prd, uint64_t now);
@@ -58,20 +66,25 @@ extern uint32_t SystemCoreClock;
 // runs at hclk frequency
 enum {
   HAL_D1CPRE = 1,  // actual divisor value
-  HAL_HPRE = 2,    // actual divisor value
   HAL_D1PPRE = 4,  // register values, divisor value = BIT(value - 3) = / 2
   HAL_D2PPRE1 = 4,
   HAL_D2PPRE2 = 4,
   HAL_D3PPRE = 4
 };
 // PLL1_P: odd division factors are not allowed (8.7.12) (except for '1')
-#ifdef SYSCFG_PWRCR_ODEN
+// HAL_HPRE: actual divisor value
+#if defined(PWR_SRDCR_VOS)
+// H7A3, H7B0, H7B3: 280 MHz, both CPU and hclk
+enum { PLL1_HSI = 64, PLL1_M = 32, PLL1_N = 280, PLL1_P = 2, HAL_HPRE = 1 };
+#define HAL_FLASH_LATENCY 0x36  // WRHIGHFREQ LATENCY
+#define HAL_PWR_VOS 3           // VOS0
+#elif defined(SYSCFG_PWRCR_ODEN)
 // H74x, H75x: 400 MHz. It suits all chip revisions, powered by LDO or SMPS
-enum { PLL1_HSI = 64, PLL1_M = 32, PLL1_N = 400, PLL1_P = 2 };
+enum { PLL1_HSI = 64, PLL1_M = 32, PLL1_N = 400, PLL1_P = 2, HAL_HPRE = 2 };
 #define HAL_FLASH_LATENCY 0x22  // WRHIGHFREQ LATENCY
 #define HAL_PWR_VOS 3           // VOS1
 #else
-enum { PLL1_HSI = 64, PLL1_M = 32, PLL1_N = 225, PLL1_P = 1 };
+enum { PLL1_HSI = 64, PLL1_M = 32, PLL1_N = 225, PLL1_P = 1, HAL_HPRE = 2 };
 #define HAL_FLASH_LATENCY 0x33  // WRHIGHFREQ LATENCY
 #define HAL_PWR_VOS 0           // VOS0
 #endif
@@ -175,7 +188,11 @@ static inline void hal_rng_init(void) {
   RNG->CR = RNG_CR_CONDRST | (0x0F << RNG_CR_RNG_CONFIG1_Pos) |
             (0 << RNG_CR_RNG_CONFIG2_Pos) | (0xD << RNG_CR_RNG_CONFIG3_Pos);
   RNG->HTCR = 0x17590abc;
+#ifdef RNG_VER_3_1
+  RNG->HTCR = 0xcaa74;  // H7A3, H7B0, H7B3
+#else
   RNG->HTCR = 0xaa74;
+#endif
   RNG->CR &= ~RNG_CR_CONDRST ;
   while(RNG->CR & RNG_CR_CONDRST) hal_spin(1); // 39.7.1
 #endif
@@ -187,6 +204,7 @@ static inline uint32_t hal_rng_read(void) {
   return RNG->DR;
 }
 
+#ifdef ETH_BASE
 // Hw pull-ups on PHY RXD0,1,DV to enable autonegotiation
 static inline void hal_ethernet_init(void) {
   // Initialise Ethernet. Enable MAC GPIO pins, see
@@ -201,6 +219,7 @@ static inline void hal_ethernet_init(void) {
   RCC->AHB1ENR |= BIT(15) | BIT(16) | BIT(17);  // Enable Ethernet clocks
   RCC->AHB2ENR |= BIT(29) | BIT(30);            // Enable SRAM1, SRAM2: .eth_ram
 }
+#endif
 
 static inline unsigned int hal_div2prescval(unsigned int div) {
   // 0 --> /1; 8 --> /2 ... 11 --> /16;  12 --> /64 ... 15 --> /512
@@ -246,11 +265,11 @@ static inline void hal_clock_init(void) {
           ((PLL1_P - 1) << 9) | ((PLL1_N - 1) << 0));  // Set PLL1_P PLL1_N
   CLRSET(RCC->PLLCKSELR, 0x3F << 4,
           PLL1_M << 4);          // Set PLL1_M (source defaults to HSI)
+  FLASH->ACR = HAL_FLASH_LATENCY;  // Before the clock goes up: default can be smaller
   RCC->CR |= BIT(24) | BIT(12);  // Enable PLL1 and HSI48 (for RNG)
   while ((RCC->CR & BIT(25)) == 0) hal_spin(1);  // Wait until done
   RCC->CFGR |= (3 << 0);                     // Set clock source to PLL1
   while ((RCC->CFGR & (7 << 3)) != (3 << 3)) hal_spin(1);  // Wait until done
-  FLASH->ACR = HAL_FLASH_LATENCY;                          // default is larger
   RCC->APB4ENR |= RCC_APB4ENR_SYSCFGEN;      // Enable SYSCFG
   while ((RCC->CR & BIT(13)) == 0) hal_spin(1);  // Make sure HSI48 is ready
 

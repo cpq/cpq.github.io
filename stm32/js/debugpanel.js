@@ -135,7 +135,7 @@ export function DebugPanel({ sigState }) {
       {
         name: "debugAgent",
         title: html`<${AgentTitle} />`,
-        size: 40,
+        size: 25,
         content: html`<${AgentPanel} sigState=${sigState} />`,
       },
     ]} />

@@ -1,7 +1,10 @@
 export const Boards = [
   { name: "Nucleo-F756ZG", micro: "stm32f756zg" },
   { name: "Nucleo-H723ZG", micro: "stm32h723zg", leds: "B0,E1,B14" },
+  { name: "Nucleo-H743ZI", micro: "stm32h743zi", leds: "B0,E1,B14" },
+  { name: "Nucleo-H755ZI-Q", micro: "stm32h755zi", leds: "B0,E1,B14" },
   { name: "Nucleo-H563ZI", micro: "stm32h563zi", leds: "B0,F4,G4" },
+  { name: "Nucleo-H5E5ZJ", micro: "stm32h5e5zj", leds: "A3,F0,E5" },
   { name: "Nucleo-L432KC", micro: "stm32l432kc", leds: "B3", uart_pins: "A2,A15" },
 ];
 
@@ -22,6 +25,7 @@ const makeH7Ram = (axi, sram) => [
 const H72_RAM = makeH7Ram(320, 32);
 const H742_RAM = makeH7Ram(384, 48);
 const H74_RAM = makeH7Ram(512, 288);
+const H7AB_RAM = makeH7Ram(1024, 128);
 
 // Two flash banks. Chips with 1 MB have a gap between them. Dual core chips start
 // the M4 core from the second one, so firmware for the M7 core must not go there
@@ -29,8 +33,8 @@ const makeH7Flash = (length) => [
   { name: "flash", origin: 0x08000000, length },
   { name: "flash2", origin: 0x08100000, length },
 ];
-const H74_FLASH_1MB = makeH7Flash(512);
-const H74_FLASH_DUAL_CORE = makeH7Flash(1024);
+const H7_FLASH_1MB = makeH7Flash(512);
+const H7_FLASH_DUAL_CORE = makeH7Flash(1024);
 
 const L47_RAM = [
   { name: "sram1", origin: 0x20000000, length: 96 },
@@ -109,9 +113,11 @@ export const Micros = {
     manuals: {
       "23,25,30,33,35": "rm0468-stm32h723733-stm32h725735-and-stm32h730-value-line-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
       "42,43,50,53": "rm0433-stm32h742-stm32h743753-and-stm32h750-value-line-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+      "a3,b0,b3": "rm0455-stm32h7a37b3-and-stm32h7b0-value-line-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
       "45,47,55,57": "rm0399-stm32h745755-and-stm32h747757-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
     },
-    // device is set if CMSIS files are not named after the family. Q is for chips with SMPS
+    // device is set if CMSIS files are not named after the family. Q is for chips with SMPS.
+    // a3, b0 and b3 have packages with and without it: STM32H7A3ZIT6Q and STM32H7A3ZIT6
     families: {
       23: [
         { models: "ve,ze", ram: H72_RAM, flash: 512 },
@@ -128,25 +134,39 @@ export const Micros = {
       33: [{ models: "vg,zg", ram: H72_RAM, flash: 1024 }],
       35: [{ models: "ag,ig,rg,vg,zg", ram: H72_RAM, flash: 1024 }],
       42: [
-        { models: "ag,bg,ig,vg,xg,zg", ram: H742_RAM, flash: H74_FLASH_1MB },
+        { models: "ag,bg,ig,vg,xg,zg", ram: H742_RAM, flash: H7_FLASH_1MB },
         { models: "ai,bi,ii,vi,xi,zi", ram: H742_RAM, flash: 2048 },
       ],
       43: [
-        { models: "ag,bg,ig,vg,xg,zg", ram: H74_RAM, flash: H74_FLASH_1MB },
+        { models: "ag,bg,ig,vg,xg,zg", ram: H74_RAM, flash: H7_FLASH_1MB },
         { models: "ai,bi,ii,vi,xi,zi", ram: H74_RAM, flash: 2048 },
       ],
       45: [
-        { models: "bg,ig,xg,zg", ram: H74_RAM, flash: H74_FLASH_1MB, device: "stm32h745xg" },
-        { models: "bi,ii,xi,zi", ram: H74_RAM, flash: H74_FLASH_DUAL_CORE },
+        { models: "bg,ig,xg,zg", ram: H74_RAM, flash: H7_FLASH_1MB, device: "stm32h745xg" },
+        { models: "bi,ii,xi,zi", ram: H74_RAM, flash: H7_FLASH_DUAL_CORE },
       ],
       47: [
-        { models: "ag,bg,ig,xg", ram: H74_RAM, flash: H74_FLASH_1MB, device: "stm32h747xg" },
-        { models: "ai,bi,ii,xi,zi", ram: H74_RAM, flash: H74_FLASH_DUAL_CORE },
+        { models: "ag,bg,ig,xg", ram: H74_RAM, flash: H7_FLASH_1MB, device: "stm32h747xg" },
+        { models: "ai,bi,ii,xi,zi", ram: H74_RAM, flash: H7_FLASH_DUAL_CORE },
       ],
       50: [{ models: "ib,vb,xb,zb", ram: H74_RAM, flash: 128 }],
       53: [{ models: "ai,bi,ii,vi,xi,zi", ram: H74_RAM, flash: 2048 }],
-      55: [{ models: "bi,ii,xi,zi", ram: H74_RAM, flash: H74_FLASH_DUAL_CORE }],
-      57: [{ models: "ai,bi,ii,xi,zi", ram: H74_RAM, flash: H74_FLASH_DUAL_CORE }],
+      55: [{ models: "bi,ii,xi,zi", ram: H74_RAM, flash: H7_FLASH_DUAL_CORE }],
+      57: [{ models: "ai,bi,ii,xi,zi", ram: H74_RAM, flash: H7_FLASH_DUAL_CORE }],
+      a3: [
+        { models: "ig,ng,rg,vg,zg", ram: H7AB_RAM, flash: H7_FLASH_1MB, eth: null },
+        { models: "ii,ni,ri,vi,zi", ram: H7AB_RAM, flash: 2048, eth: null },
+        { models: "agq,igq,lgq,vgq,zgq", ram: H7AB_RAM, flash: H7_FLASH_1MB, eth: null, device: "stm32h7a3xxq" },
+        { models: "aiq,iiq,liq,qiq,viq,ziq", ram: H7AB_RAM, flash: 2048, eth: null, device: "stm32h7a3xxq" },
+      ],
+      b0: [
+        { models: "ib,rb,vb,zb", ram: H7AB_RAM, flash: 128, eth: null },
+        { models: "abq,ibq", ram: H7AB_RAM, flash: 128, eth: null, device: "stm32h7b0xxq" },
+      ],
+      b3: [
+        { models: "ii,ni,ri,vi,zi", ram: H7AB_RAM, flash: 2048, eth: null },
+        { models: "aiq,iiq,liq,qiq,viq,ziq", ram: H7AB_RAM, flash: 2048, eth: null, device: "stm32h7b3xxq" },
+      ],
     }
   },
   h5: {
@@ -159,12 +179,14 @@ export const Micros = {
     eth: { region: "ram" },
     manuals: {
       "63": "rm0481-stm32h563h573-and-stm32h562-armbased-32bit-mcus-stmicroelectronics.pdf",
+      "e5": "rm0517-stm32h5e45f4-and-stm32h5e55f5-armbased-32bit-mcus-stmicroelectronics.pdf",
     },
     families: {
       63: [
         { models: "rg,vg,zg,ag,ig", ram: 640, flash: 1024 },
         { models: "ri,mi,vi,zi,ai,ii,li", ram: 640, flash: 2048 },
       ],
+      e5: [{ models: "ij,lj,vj,zj", ram: 1536, flash: 4096 }],
     },
   },
   u0: { arch: ["m0"] },
@@ -338,7 +360,8 @@ export function getMicro(name, board) {
   const x = name.match(/^stm32(..)(..)(..)/) || [];
   const s = Micros[x[1]];
   const f = s?.families?.[x[2]];
-  const m = f?.find((a) => a.models.split(',').includes(x[3]));
+  const findModel = (model) => f?.find((a) => a.models.split(',').includes(model));
+  const m = (name.endsWith("q") && findModel(`${x[3]}q`)) || findModel(x[3]);
   if (!m) return null;
   const manual = Object.entries(s.manuals ?? {}).find(([key]) => key.split(",").includes(x[2]))?.[1];
   return {
@@ -351,7 +374,7 @@ export function getMicro(name, board) {
     cpu_flags: s.cpu_flags,
     ram: getRegions(m.ram, "ram", 0x20000000),
     flash: getRegions(m.flash, "flash", 0x08000000),
-    eth: m.eth ?? s.eth,
+    eth: m.eth === undefined ? s.eth : m.eth,
     manual: manual && `${MANUALS_URL}/${manual}`,
     leds: b.leds ?? s.leds,
     uart: b.uart ?? s.uart,
