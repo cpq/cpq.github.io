@@ -158,10 +158,10 @@ function Tree({ node, level, base, sigState }) {
 }
 
 // Shown in the empty sidebar. The arrow points up, at the board selector in the toolbar
-const BoardHint = () => html`<div class="flex items-end gap-2 pl-8 pr-2 text-amber-400">
-  <svg viewBox="0 0 48 64" class="flex-none w-12 h-16" aria-hidden="true"
+const BoardHint = () => html`<div class="pl-8 pr-2 text-amber-400">
+  <svg viewBox="0 0 48 64" class="mb-2 w-12 h-16" aria-hidden="true"
     fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M46 54C18 52 9 32 12 5M5 14l7-9 8 8" />
+    <path d="M36 62C18 50 10 30 12 5M5 14l7-9 8 8" />
   <//>
   Select a board to start
 <//>`;
