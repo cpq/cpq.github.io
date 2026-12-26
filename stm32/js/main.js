@@ -59,6 +59,12 @@ function Intro() {
           Live debugging with breakpoints, variables and peripherals. The IDE talks directly to the
           SWD debug registers over the ST-LINK protocol.
         <//>
+        <${Feature} name="Download">
+          A project can be downloaded, then built on your computer with regular clang and flashed
+          with the regular ST flashing tool: <code
+            class="px-1.5 py-0.5 rounded-md border bg-field font-mono text-xs whitespace-nowrap"
+          >make; make flash<//>
+        <//>
         <${Feature} name="AI agents">
           The IDE provides an API for AI agents, so your agent can write firmware, debug and
           flash it directly through the IDE's Chrome tab. No API keys need to be shared.
