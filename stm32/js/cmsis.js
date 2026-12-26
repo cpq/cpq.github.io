@@ -45,17 +45,14 @@ async function fetchRepo({ key, dir, url, wanted }, log) {
   if (!res.ok) throw new Error(`Failed to fetch ${url}: ${res.status}`);
   log(`Extracting ${dir}`);
   const zip = await JSZip.loadAsync(await res.arrayBuffer());
-  const files = {};
-  let count = 0;
-  for (const entry of Object.values(zip.files)) {
-    const name = entry.name.replace(/^[^/]+\//, ""); // Everything is in one folder
-    if (entry.dir || !wanted.test(name)) continue;
-    files[`${dir}/${name}`] = await entry.async("text");
-    if (++count % 100 === 0) log(`Extracted ${count} files from ${dir}`);
-  }
+  const getName = (entry) => entry.name.replace(/^[^/]+\//, ""); // Everything is in one folder
+  const entries = Object.values(zip.files).filter((x) => !x.dir && wanted.test(getName(x)));
+  // Unpack all files at once. JSZip often pauses for a few ms, one by one it takes seconds
+  const texts = await Promise.all(entries.map((x) => x.async("text")));
+  const files = Object.fromEntries(entries.map((x, i) => [`${dir}/${getName(x)}`, texts[i]]));
 
   await accessCache("readwrite", (store) => store.put(files, key));
-  log(`Cached ${count} extracted files for ${dir}`);
+  log(`Cached ${entries.length} extracted files for ${dir}`);
   return files;
 }
 
