@@ -74,8 +74,7 @@ const BLUE = `enabled:text-link enabled:bg-accent/15 enabled:ring-accent
 const RED = `enabled:text-red-300 enabled:bg-red-500/15 enabled:ring-red-500/75
   enabled:hover:text-red-100 enabled:hover:bg-red-500/30 enabled:hover:ring-red-400`;
 
-// Animated only under the mouse. Otherwise, buttons flicker when the page loads: they fade
-// from the default look, because Tailwind adds its CSS a bit later
+// Colors are animated only under the mouse
 // isBusy: show a spinner
 export function Button({ title, onclick, disabled, classes, icon, isRed, isBusy, ...rest }) {
   const sigSpin = useSignal(false);
