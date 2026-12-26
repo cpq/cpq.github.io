@@ -67,6 +67,10 @@ function Intro() {
           The projects can be shared - a shared link just embeds everything required.
         <//>
       <//>
+      <p class="mb-3">
+        Ideal for trying out STM32, for learning the hardware, for hackathons and workshops,
+        and for sharing sketches and proofs of concept.
+      <//>
       <ul>
         <${IntroLink} href="https://www.youtube.com/watch?v=A3yH4udSsD4">2-minute intro video<//>
         <${IntroLink} href="https://www.youtube.com/watch?v=7AYAQRehNbk">1-minute AI session video<//>
