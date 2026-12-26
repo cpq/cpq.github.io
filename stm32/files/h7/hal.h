@@ -120,6 +120,7 @@ static inline void hal_gpio_init(uint16_t pin, uint8_t mode, uint8_t type,
   GPIO_TypeDef *gpio = hal_gpio_bank(pin);
   uint8_t n = (uint8_t) (PINNO(pin));
   RCC->AHB4ENR |= BIT(PINBANK(pin));  // Enable GPIO clock
+  (void) RCC->AHB4ENR;  // Delay after an RCC peripheral clock enabling
   CLRSET(gpio->OTYPER, 1UL << n, ((uint32_t) type) << n);
   CLRSET(gpio->OSPEEDR, 3UL << (n * 2), ((uint32_t) speed) << (n * 2));
   CLRSET(gpio->PUPDR, 3UL << (n * 2), ((uint32_t) pull) << (n * 2));
@@ -179,6 +180,7 @@ static inline uint8_t hal_uart_read_byte(USART_TypeDef *uart) {
 // Enable at SystemInit. (STM32CubeMX) It won't work with a 275MHz (AHB)
 static inline void hal_rng_init(void) {
   RCC->AHB2ENR |= RCC_AHB2ENR_RNGEN;  // Enable RNG AHB clock (hal_rng_hclk)
+  (void) RCC->AHB2ENR;  // Delay after an RCC peripheral clock enabling
 #ifdef RNG_CR_CONDRST
   // 39.6.2 Table 320 init
   RNG->CR = RNG_CR_CONDRST | (0x0F << RNG_CR_RNG_CONFIG1_Pos) |
@@ -249,6 +251,13 @@ static inline void hal_clock_init(void) {
   while ((PWR->CSR1 & BIT(13)) == 0) hal_spin(1);  // ACTVOSRDY
   CLRSET(PWR->D3CR, 3 << 14, HAL_PWR_VOS << 14);   // Select voltage scaling
   while ((PWR->D3CR & BIT(13)) == 0) hal_spin(1);  // VOSRDY
+  RCC->APB4ENR |= RCC_APB4ENR_SYSCFGEN;      // Enable SYSCFG
+  (void) RCC->APB4ENR;  // Delay after an RCC peripheral clock enabling
+#if defined(SYSCFG_PWRCR_ODEN) && !defined(PWR_CR3_SMPSEN)
+  SYSCFG->PWRCR |= BIT(0);                   // ODEN: higher core voltage, up to 480 MHz
+  (void) SYSCFG->PWRCR;
+  while ((PWR->D3CR & BIT(13)) == 0) hal_spin(1);  // VOSRDY
+#endif
   CLRSET(
       RCC->D1CFGR, (0x0F << 8) | (7 << 4) | (0x0F << 0),
       (hal_div2prescval(HAL_D1CPRE) << 8) | (HAL_D1PPRE << 4) | (hal_div2prescval(HAL_HPRE) << 0));
@@ -266,7 +275,6 @@ static inline void hal_clock_init(void) {
   while ((RCC->CR & BIT(25)) == 0) hal_spin(1);  // Wait until done
   RCC->CFGR |= (3 << 0);                     // Set clock source to PLL1
   while ((RCC->CFGR & (7 << 3)) != (3 << 3)) hal_spin(1);  // Wait until done
-  RCC->APB4ENR |= RCC_APB4ENR_SYSCFGEN;      // Enable SYSCFG
   while ((RCC->CR & BIT(13)) == 0) hal_spin(1);  // Make sure HSI48 is ready
 
   SystemCoreClock = SYS_FREQUENCY;

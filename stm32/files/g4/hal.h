@@ -59,6 +59,7 @@ static inline void hal_gpio_init(uint16_t pin, uint8_t mode, uint8_t type,
   GPIO_TypeDef *gpio = hal_gpio_bank(pin);
   uint8_t n = (uint8_t) (PINNO(pin));
   RCC->AHB2ENR |= BIT(PINBANK(pin));  // Enable GPIO clock
+  (void) RCC->AHB2ENR;  // Delay after an RCC peripheral clock enabling
   CLRSET(gpio->OTYPER, 1UL << n, ((uint32_t) type) << n);
   CLRSET(gpio->OSPEEDR, 3UL << (n * 2), ((uint32_t) speed) << (n * 2));
   CLRSET(gpio->PUPDR, 3UL << (n * 2), ((uint32_t) pull) << (n * 2));
@@ -107,6 +108,7 @@ static inline uint8_t hal_uart_read_byte(USART_TypeDef *uart) {
 static inline void hal_rng_init(void) {
   CLRSET(RCC->CCIPR, RCC_CCIPR_CLK48SEL, RCC_CCIPR_CLK48SEL_1);  // Clock is PLL_Q
   RCC->AHB2ENR |= RCC_AHB2ENR_RNGEN;
+  (void) RCC->AHB2ENR;  // Delay after an RCC peripheral clock enabling
   RNG->CR |= RNG_CR_RNGEN;
 }
 static inline uint32_t hal_rng_read(void) {
@@ -148,6 +150,7 @@ static inline void hal_clock_init(void) {
   for (volatile int i = 0; i < 100; i++) (void) 0;
   RCC->CFGR = RCC_CFGR_SW_PLL;                       // AHB clock is not divided
   RCC->APB2ENR |= RCC_APB2ENR_SYSCFGEN;              // Enable SYSCFG
+  (void) RCC->APB2ENR;  // Delay after an RCC peripheral clock enabling
 
   SystemCoreClock = SYS_FREQUENCY;
   SysTick_Config(SystemCoreClock / 1000);  // Sys tick every 1ms
