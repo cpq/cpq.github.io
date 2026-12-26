@@ -52,6 +52,40 @@
   background: #e51400;
 }
 
+/* Errors and warnings: the line is colored, the text is after the code */
+.ace-message {
+  position: absolute;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ace-message::after {
+  content: var(--text);
+}
+
+.ace-message-error {
+  background: rgba(244, 71, 71, 0.15);
+  color: #f48771;
+}
+
+.ace-message-warning {
+  background: rgba(204, 167, 0, 0.1);
+  color: #cca700;
+}
+
+/* Color line numbers instead of the icons of Ace, they are at the place of breakpoints */
+.ace-container .ace_gutter-cell.ace_error {
+  background-image: none;
+  color: #f48771;
+}
+
+.ace-container .ace_gutter-cell.ace_warning {
+  background-image: none;
+  color: #cca700;
+}
+
 .ace_editor:has(.ace_text-input[readonly]) {
   xbackground: #333;
 }

@@ -26,10 +26,40 @@ const makeCompleter = (ref) => ({
 const addMarker = (session, row, classes, isInFront) =>
   session.addMarker(new ace.Range(row, 0, row, Infinity), classes, "fullLine", isInFront);
 
+// Show errors and warnings: color their lines, and put the text after the code. All messages of a
+// line are in the tooltip of its number. Return a function that removes them
+function addMessages(session, messages) {
+  session.setAnnotations(messages.map(({ line, type, text }) => ({ row: line - 1, type, text })));
+  const first = messages.filter((x, i) => messages.findIndex((y) => y.line === x.line) === i);
+  const { id } = session.addDynamicMarker({
+    // Called when the visible part of the text changes
+    update(html, layer, session, config) {
+      const { firstRow, lastRow, lineHeight, characterWidth, padding } = config;
+      for (const { line, type, text } of first) {
+        if (line - 1 < firstRow || line - 1 > lastRow) continue;
+        const { row, column } = session.documentToScreenPosition(line - 1, Infinity);
+        // Ace gives no access to the element. Pass the text in a CSS variable, see ace.css
+        layer.elt(`ace-message ace-message-${type}`, `
+          top: ${layer.$getTop(row, config)}px;
+          height: ${lineHeight}px;
+          line-height: ${lineHeight}px;
+          padding-left: ${padding + (column + 3) * characterWidth}px;
+          --text: "${text.replace(/["\\]/g, "\\$&")}"`);
+      }
+    },
+  });
+  return () => {
+    session.removeMarker(id);
+    session.clearAnnotations();
+  };
+}
+
 // Text editor. highlightLine: where the firmware is stopped, from 0. moveTo: { offset } to
-// show, a new object each time. breakpoints: line numbers, from 1
+// show, a new object each time. breakpoints: line numbers, from 1. messages: errors and warnings,
+// see messages.js
 export function Ace({
   code, name, readonly, onchange, highlightLine, showGutter, moveTo, breakpoints, onbreakpoint, getWords,
+  messages,
 }) {
   const ref = useRef();
 
@@ -94,6 +124,11 @@ export function Ace({
     ref.ace.renderer.scrollToX(0);
     ref.isLoading = false;
   }, [name, code]);
+
+  // Without messages, do not touch the ones that Ace itself shows for JSON and CSS
+  useLayoutEffect(() => {
+    if (messages.length) return addMessages(ref.ace.session, messages);
+  }, [messages]);
 
   useEffect(() => {
     if (ref.marker) ref.ace.session.removeMarker(ref.marker);

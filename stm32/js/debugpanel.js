@@ -11,13 +11,7 @@ import { HistoryPanel, HistoryTitle } from "./history.js";
 import { getMicro } from "./micro.js";
 import { Panels } from "./panel.js";
 import { formatBits, formatField, getPeripherals } from "./periph.js";
-import { formatPlace, hex, showText } from "./util.js";
-
-// Show the given line in the editor
-function showLine(sigState, path, line) {
-  const before = sigState.value.files[path].split("\n").slice(0, line - 1);
-  showText(sigState, path, before.reduce((sum, text) => sum + text.length + 1, 0));
-}
+import { formatPlace, hex, showLine } from "./util.js";
 
 const isText = (sigState, path) => typeof sigState.value.files[path] === "string";
 

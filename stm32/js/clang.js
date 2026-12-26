@@ -2,11 +2,13 @@
 // and lld compiled to WebAssembly.
 //
 // Page -> worker: { files }, all project files { path: contents }, or
-//                 { elf }, a request for debug info of the built firmware
+//                 { elf }, a request for debug info of the built firmware, or
+//                 { check, files, cmsis }, a request to look for errors in one source file.
+//                 check is its path. cmsis is sent only when it is not the same as before
 // Worker -> page: { log }, a line for the console, any number of times, then
 //                 { files }, built files { path: Uint8Array }, or
 //                 { lines, frames, functions, variables }, debug info, see lines.js and
-//                 dwarf.js, or { error }
+//                 dwarf.js, or { output }, see check(), or { error }
 //
 // ../clang/ is https://www.npmjs.com/package/@silinx/clang-arm version 22.1.0-6,
 // with its .wasm and .tar files gzipped
@@ -82,26 +84,33 @@ function makeTree(files) {
   return root;
 }
 
-// Run a compiler tool, print its messages to the console. Return its files
-async function runTool(tool, args, tree) {
+// Run a compiler tool. Return { text, files, err }: what it has printed, its files, and the error
+// if it has failed. options: see run() in ../clang/bundle.js
+async function capture(tool, args, tree, options) {
   const decoder = new TextDecoder();
-  let text = "";
+  let text = "", files, err;
   const print = (bytes) => {
     if (bytes) text += decoder.decode(bytes, { stream: true });
   };
   try {
-    return await tool(args, tree, { stdout: print, stderr: print, fetchProgress: () => {} });
-  } catch (err) {
-    // The messages already went to the console, no need to repeat them
-    throw text ? new Error("command failed, see messages above") : err;
-  } finally {
-    if (text) postMessage({ log: text.trimEnd() });
+    files = await tool(args, tree, { stdout: print, stderr: print, fetchProgress: () => {}, ...options });
+  } catch (e) {
+    err = e;
   }
+  return { text, files, err };
 }
 
-// Execute "clang SOURCES FLAGS -o OUT". Clang can't start other programs in a
-// browser, so compile every source separately, then call the linker
-async function clang(args, files) {
+// Run a compiler tool, print its messages to the console. Return its files
+async function runTool(tool, args, tree) {
+  const { text, files, err } = await capture(tool, args, tree);
+  if (text) postMessage({ log: text.trimEnd() });
+  // The messages already went to the console, no need to repeat them
+  if (err) throw text ? new Error("command failed, see messages above") : err;
+  return files;
+}
+
+// Split arguments of clang by their purpose
+function parseArgs(args) {
   const sources = [];
   const cflags = [];
   const ldflags = [];
@@ -119,6 +128,13 @@ async function clang(args, files) {
     else if (/\.[oa]$/.test(arg)) ldflags.push(arg);
     else cflags.push(arg);
   }
+  return { sources, cflags, ldflags, out, compileOnly };
+}
+
+// Execute "clang SOURCES FLAGS -o OUT". Clang can't start other programs in a
+// browser, so compile every source separately, then call the linker
+async function clang(args, files) {
+  const { sources, cflags, ldflags, out, compileOnly } = parseArgs(args);
   if (!sources.length && compileOnly) throw new Error("clang: no input files");
 
   const { runClang, commands } = await loadCompiler();
@@ -187,13 +203,10 @@ async function run([command, ...args], files) {
 // Return the output of a compiler tool for the firmware
 async function inspect(tool, args, elf) {
   const { commands } = await loadCompiler();
-  const decoder = new TextDecoder();
-  let text = "";
-  const stdout = (bytes) => {
-    if (bytes) text += decoder.decode(bytes, { stream: true });
-  };
   const files = { "firmware.elf": elf };
-  await commands[tool]([...args, "firmware.elf"], files, { stdout, fetchProgress: () => {} });
+  // Warnings go to the browser console, they are not a part of the output
+  const { text, err } = await capture(commands[tool], [...args, "firmware.elf"], files, { stderr: undefined });
+  if (err) throw err;
   return text;
 }
 
@@ -204,9 +217,61 @@ async function getDebugInfo(elf) {
   return { lines, frames, ...parseDwarf(elf) };
 }
 
-globalThis.onmessage = async ({ data: { files, elf } }) => {
+// Run a compiler tool for check(). Return its messages
+async function getMessages(args, tree) {
+  const { runLLVM } = await loadCompiler();
+  // Without decodeASCII: false, it converts all files to text after every run
+  const { text, err } = await capture(runLLVM, args, tree, { decodeASCII: false });
+  if (err && !text) throw err; // Otherwise, there are errors in the source
+  return text;
+}
+
+let cmsisData = {}; // CMSIS files for check(), { path: Uint8Array }. Text would be encoded every time
+const compileArgs = {}; // Results of getCompileArgs(), by the arguments
+
+// Clang first starts itself to find out the full list of arguments, then once more to compile.
+// Return that list, in order to skip the first start. See runClang() in ../clang/bundle.js
+async function getCompileArgs(args, tree) {
+  const [command, ...rest] = args;
+  const text = await getMessages([command, "-###", ...rest], tree);
+  const line = text.split("\n").find((x) => x.startsWith(' "'));
+  if (!line) throw new Error(`clang: ${text}`);
+  return Array.from(line.matchAll(/ (?:([^ "]+)|"((?:[^"\\$]|\\["\\$])+)")/g),
+    ([, plain, quoted]) => plain ?? quoted.replace(/\\(["$\\])/g, "$1"));
+}
+
+// Look for errors in one source file, with the flags from the Makefile. Return messages of the
+// compiler
+async function check(source, files, cmsis) {
+  if (cmsis) {
+    const encoder = new TextEncoder();
+    cmsisData = Object.fromEntries(Object.entries(cmsis).map(([path, text]) => [path, encoder.encode(text)]));
+  }
+
+  // Get commands of the Makefile without running them. It must not see what was built before
+  const commands = [];
+  const texts = Object.fromEntries(Object.entries(files).filter(([, data]) => typeof data === "string"));
+  await make({
+    makefile: files.Makefile,
+    files: { ...texts, ...cmsisData },
+    vars: MAKE_VARS,
+    run: (args) => commands.push(args),
+  });
+  const command = commands.find(([name, ...args]) =>
+    name.split("/").pop() === "clang" && args.some((x) => x.replace(/^\.\//, "") === source));
+  if (!command) throw new Error("the Makefile does not compile this file");
+
+  const tree = makeTree({ ...files, ...cmsisData });
+  const args = ["clang", ...parseArgs(command.slice(1)).cflags, "-fsyntax-only", source];
+  const key = args.join(" ");
+  compileArgs[key] ??= await getCompileArgs(args, tree);
+  return getMessages(compileArgs[key], tree);
+}
+
+globalThis.onmessage = async ({ data: { files, elf, check: source, cmsis } }) => {
   try {
     if (elf) return postMessage(await getDebugInfo(elf));
+    if (source) return postMessage({ output: await check(source, files, cmsis) });
     await make({
       makefile: files.Makefile,
       files,

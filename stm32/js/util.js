@@ -21,7 +21,7 @@ export const isGoodPath = (path) => !path.split("/").some((x) => ["", ".", ".."]
 // noCmsis: do not load CMSIS folders on page refresh, until the next build
 export const replaceProject = (sigState, { board, micro, files, noCmsis }) => update(sigState, {
   board, micro, files, noCmsis,
-  openDirs: {}, breakpoints: {}, moveTo: null,
+  openDirs: {}, breakpoints: {}, messages: [], moveTo: null,
   file: "main.c" in files ? "main.c" : "",
   isEdited: true, // Do not replace files with the generated ones
   isStale: true,
@@ -30,6 +30,12 @@ export const replaceProject = (sigState, { board, micro, files, noCmsis }) => up
 // Open a file, and highlight the line at the given offset for a moment
 export const showText = (sigState, path, offset) =>
   update(sigState, { file: path, moveTo: { path, offset } });
+
+// Show the given line in the editor
+export function showLine(sigState, path, line) {
+  const before = sigState.value.files[path].split("\n").slice(0, line - 1);
+  showText(sigState, path, before.reduce((sum, text) => sum + text.length + 1, 0));
+}
 
 // Place in the source code, or the address if it is not known
 export const formatPlace = ({ path, line, addr }) => (path ? `${path}:${line}` : hex(addr));

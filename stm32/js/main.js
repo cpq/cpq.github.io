@@ -10,6 +10,7 @@ import { Sidebar } from "./sidebar.js";
 import { Ace } from "./ace.js";
 import { BrowserWarning, canStart } from "./browser.js";
 import { loadFirmware } from "./build.js";
+import { checkLater } from "./check.js";
 import { Panels } from "./panel.js";
 import { DebugPanel } from "./debugpanel.js";
 import { getSelected } from "./history.js";
@@ -17,6 +18,7 @@ import { DiffView } from "./diff.js";
 import { resumeDebug, sigDebug, toggleBreakpoint } from "./debug.js";
 import { shiftLines } from "./lines.js";
 import { getWords } from "./complete.js";
+import { getMessages } from "./messages.js";
 import { ConnectButton } from "./serial.js";
 import { addEntries } from "./log.js";
 import { isReadonly } from "./project.js";
@@ -105,12 +107,16 @@ function Editor({sigState}) {
   const isEditable = file in files && !isBinary && !isReadonly(file) && !debug;
   const isSource = !isBinary && /\.[chsS]$/.test(file); // Can have breakpoints
   const breakpoints = sigState.value.breakpoints?.[file];
+  const messages = useMemo(() => getMessages(sigState.value, file), [sigState.value.messages, data, file]);
   const onchange = (text, delta) => {
     const changed = { ...sigState.value.files, [file]: text };
     const all = sigState.value.breakpoints ?? {};
     const moved = { ...all, [file]: shiftLines(all[file] ?? [], delta) };
+    // Show no errors in this file while the user is typing, see checkLater()
+    const messages = (sigState.value.messages ?? []).filter((x) => x.path !== file);
     // isEdited: changed since the project was created, isStale: since the last build
-    update(sigState, { files: changed, breakpoints: moved, isEdited: true, isStale: true });
+    update(sigState, { files: changed, breakpoints: moved, messages, isEdited: true, isStale: true });
+    checkLater(sigState);
   };
 
   // The open file can be missing, for example a built one after a page refresh.
@@ -139,6 +145,7 @@ function Editor({sigState}) {
     getWords=${isSource ? (text) => getWords({ ...files, [file]: text }, sigState.value.micro) : null}
     highlightLine=${stop?.path === file ? stop.line - 1 : null}
     moveTo=${moveTo?.path === file ? moveTo : null}
+    messages=${messages}
   />
 <//>`;
 }
