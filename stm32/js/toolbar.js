@@ -31,6 +31,7 @@ export async function loadFiles(sigState) {
   const { micro, board } = sigState.value;
   if (!micro) return;
   const isSame = () => sigState.value.micro === micro && sigState.value.board === board;
+  const isNew = !sigState.value.isEdited && !Object.keys(sigState.value.files).length;
   const log = (line) => appendLog(sigState, line);
   const addFiles = (files) => {
     if (isSame()) update(sigState, { files: { ...sigState.value.files, ...files } });
@@ -39,6 +40,7 @@ export async function loadFiles(sigState) {
     const files = await generateProjectFiles(micro, board);
     if (!sigState.value.isEdited) addFiles(files); // Do not overwrite user's changes
     if (!isSame() || !Object.keys(files).length) return; // MCU name is not complete yet
+    if (isNew && !(sigState.value.file in sigState.value.files)) update(sigState, { file: "main.c" });
     addFiles(await mountCmsis(micro, log));
   } catch (err) {
     if (isSame()) log(`Failed to load files: ${err.message}`);
@@ -56,7 +58,8 @@ function ProjectSettings({ sigState }) {
   }, []);
 
   const select = (board, micro) => {
-    update(sigState, { board, micro, files: {}, openDirs: {}, isEdited: false, noCmsis: false });
+    const file = micro ? sigState.value.file : ""; // Show the intro when there is no project
+    update(sigState, { board, micro, file, files: {}, openDirs: {}, isEdited: false, noCmsis: false });
     loadFiles(sigState);
   };
   const focusMcu = () => {
