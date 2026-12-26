@@ -43,7 +43,7 @@ const DEVICES = {
   0x45e: { name: "STM32C5P1/C5Q1", match: /^c5[pq]/ },
   0x449: { name: "STM32F74x/F75x", match: /^f7(45|46|50|56)$/ },
   0x450: { name: "STM32H74x/H75x", match: /^h7(42|43|45|47|50|53|55|57)$/ },
-  0x451: { name: "STM32F76x/F77x", match: /^f7(65|67|69|77|79)$/ },
+  0x451: { name: "STM32F76x/F77x", match: /^f7(65|67|68|69|77|78|79)$/ },
   0x452: { name: "STM32F72x/F73x", match: /^f7(22|23|30|32|33)$/ },
   0x415: { name: "STM32L47x/L48x", match: /^l4(71|75|76|85|86)$/ },
   0x435: { name: "STM32L43x/L44x", match: /^l4(31|32|33|42|43)$/ },

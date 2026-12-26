@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include <stm32${MCU_SERIES}${MCU_FAMILY}xx.h>
+#include <${MCU_DEVICE}.h>
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -41,9 +41,10 @@ extern uint32_t SystemCoreClock;
 5.3.3: APB1 clock <= 54MHz; APB2 clock <= 108MHz
 3.3.2, Table 5: configure flash latency (WS) in accordance to clock freq
 38.4: The AHB clock frequency must be at least 25 MHz when the Ethernet
-controller is used */
+controller is used
+PLL_Q makes a clock for RNG and USB, it must not exceed 48 MHz */
 enum { HAL_APB1_PRE = 5 /* AHB clock / 4 */, HAL_APB2_PRE = 4 /* AHB clock / 2 */ };
-enum { PLL_HSI = 16, PLL_M = 8, PLL_N = 216, PLL_P = 2 };  // Run at 216 Mhz
+enum { PLL_HSI = 16, PLL_M = 8, PLL_N = 216, PLL_P = 2, PLL_Q = 9 };  // Run at 216 Mhz
 #define FLASH_LATENCY 7
 #define SYS_FREQUENCY ((PLL_HSI * PLL_N / PLL_M / PLL_P) * 1000000)
 #define APB2_FREQUENCY (SYS_FREQUENCY / (BIT(HAL_APB2_PRE - 3)))
@@ -170,12 +171,20 @@ static inline void hal_system_init(void) {
 static inline void hal_clock_init(void) {
   hal_system_init();  // Enable FPU
 
+  RCC->APB1ENR |= RCC_APB1ENR_PWREN;  // Enable PWR
+  (void) RCC->APB1ENR;  // Delay after an RCC peripheral clock enabling
+
   FLASH->ACR |= FLASH_LATENCY | BIT(8) | BIT(9);    // Flash latency, prefetch
-  RCC->PLLCFGR &= ~((BIT(17) - 1));                 // Clear PLL multipliers
+  RCC->PLLCFGR &= ~(BIT(18) - 1);                   // Clear PLL multipliers
   RCC->PLLCFGR |= (((PLL_P - 2) / 2) & 3) << 16;    // Set PLL_P
   RCC->PLLCFGR |= PLL_M | (PLL_N << 6);             // Set PLL_M and PLL_N
+  CLRSET(RCC->PLLCFGR, 15UL << 24, PLL_Q << 24);    // Set PLL_Q
   RCC->CR |= BIT(24);                               // Enable PLL
   while ((RCC->CR & BIT(25)) == 0) (void) 0;        // Wait until done
+  PWR->CR1 |= PWR_CR1_ODEN;                         // Over-drive mode, required
+  while ((PWR->CSR1 & PWR_CSR1_ODRDY) == 0) (void) 0;    // for more than 180 MHz
+  PWR->CR1 |= PWR_CR1_ODSWEN;
+  while ((PWR->CSR1 & PWR_CSR1_ODSWRDY) == 0) (void) 0;
   RCC->CFGR = (HAL_APB1_PRE << 10) | (HAL_APB2_PRE << 13);  // Set prescalers
   RCC->CFGR |= 2;                                   // Set clock source to PLL
   while ((RCC->CFGR & 12) == 0) (void) 0;           // Wait until done
