@@ -172,6 +172,10 @@ img { max-width: 100%; height: auto; }
 .-translate-x-1\/2.-translate-y-1\/2 { transform: translate(-50%, -50%); }
 .-translate-x-1\/2.rotate-45 { transform: translateX(-50%) rotate(45deg); }
 .transition-transform { transition: transform var(--ease); }
+.transition-size {
+  transition: 120ms ease-out;
+  transition-property: flex-basis, min-width, min-height, visibility;
+}
 .animate-spin { animation: spin 1s linear infinite; }
 @keyframes spin {
   to { transform: rotate(360deg); }
@@ -347,4 +351,36 @@ img { max-width: 100%; height: auto; }
 .group:hover .group-hover\:transition-opacity { transition: opacity var(--ease); }
 .group:hover .group-hover\:duration-150 { transition-duration: 150ms; }
 .group:active .group-active\:border-accent { border-color: var(--accent); }
-.group:has(:focus-visible) .group-has-\[\:focus-visible\]\:visible { visibility: visible; }
+
+/* Changes since a snapshot, see js/diff.js. Sizes and colors are from the dark theme of GitHub */
+.diff { background: #0d1117; color: #f0f6fc; font: 12px/20px var(--mono); }
+.diff-note { padding: 8px 16px; color: #9198a1; }
+.diff-file { margin: 0 16px 16px; border: 1px solid #3d444d; border-radius: 6px; }
+.diff-header {
+  position: sticky; top: 0; display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+  background: #151b23; border-bottom: 1px solid #3d444d; border-radius: 5px 5px 0 0; font-weight: 600;
+}
+.diff-squares { display: flex; gap: 1px; }
+.diff-squares i { width: 8px; height: 8px; background: rgb(101 108 118 / 0.2); }
+.diff-squares .diff-green { background: #238636; }
+.diff-squares .diff-red { background: #da3633; }
+.diff-row { display: flex; }
+.diff-number, .diff-sign { flex: none; -webkit-user-select: none; user-select: none; }
+.diff-number { width: 50px; padding: 0 10px; text-align: right; color: #9198a1; }
+.diff-sign { width: 22px; text-align: center; }
+.diff-code { flex: 1; min-width: 0; padding-right: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-hunk { background: rgb(56 139 253 / 0.1); color: #9198a1; }
+.diff-hunk .diff-number { background: #0c2d6b; }
+.diff-added .diff-number { background: rgb(63 185 80 / 0.3); color: inherit; }
+.diff-added .diff-sign, .diff-added .diff-code { background: rgb(46 160 67 / 0.15); }
+.diff-added .diff-mark { background: rgb(46 160 67 / 0.4); }
+.diff-removed .diff-number { background: rgb(248 81 73 / 0.3); color: inherit; }
+.diff-removed .diff-sign, .diff-removed .diff-code { background: rgb(248 81 73 / 0.1); }
+.diff-removed .diff-mark { background: rgb(248 81 73 / 0.4); }
+.code-added { color: #3fb950; }
+.code-removed { color: #f85149; }
+.code-comment { color: #9198a1; }
+.code-constant { color: #79c0ff; }
+.code-function { color: #d2a8ff; }
+.code-keyword { color: #ff7b72; }
+.code-string { color: #a5d6ff; }

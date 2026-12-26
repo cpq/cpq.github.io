@@ -24,7 +24,8 @@ each call. The next call replaces the result, so do not make several calls in on
 times out, it still works: get the text of the page later.
 
 The project is bare metal: it uses CMSIS headers and accesses registers directly, without the ST HAL
-or an RTOS. hal.h and hal.c are the project's own small API. Files in cmsis_* folders are read-only.
+or an RTOS. hal.h and hal.c are the project's own small API. Files in cmsis_* folders,
+mongoose.c and mongoose.h are read-only.
 There is only clang and a small C library. Take names of registers and bits from the CMSIS header of
 the selected MCU, do not guess them. Keep to the style of the existing code, and change only what is
 needed.

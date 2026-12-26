@@ -1,12 +1,5 @@
 import { html, useEffect, useLayoutEffect, useRef } from "./bundle.js";
-
-// Syntax highlighting, by the file extension
-const MODES = {
-  c: "c_cpp", h: "c_cpp", ino: "c_cpp", js: "javascript", css: "css", html: "html",
-  json: "json", md: "markdown",
-};
-const getMode = (name) =>
-  name.endsWith("Makefile") ? "makefile" : MODES[name.split(".").at(-1)] ?? "text";
+import { getMode } from "./util.js";
 
 // Tab and Enter accept a suggestion. If the word is already complete, Enter starts a new line
 ace.require("ace/autocomplete").Autocomplete.prototype.commands.Return = ({ completer }) => {

@@ -1,9 +1,9 @@
 import { h, html, useSignal } from "./bundle.js";
 import { CMSIS_DIRS, sigLoading } from "./cmsis.js";
-import { isGenerated } from "./build.js";
 import { ButtonSet, Caret, Icon, Indent } from "./controls.js";
 import { sigDebug } from "./debug.js";
 import { MongooseButton } from "./mongoose.js";
+import { isReadonly } from "./project.js";
 import { update } from "./util.js";
 import { downloadZip, uploadZip } from "./zip.js";
 
@@ -28,7 +28,7 @@ export function addFile(sigState, path) {
   const parts = path.split("/");
   const dirs = parts.slice(1).map((_, i) => parts.slice(0, i + 1).join("/"));
   if (parts.some((x) => ["", ".", ".."].includes(x))) return "Bad file name";
-  if (isGenerated(path)) return "This name is used by the build";
+  if (isReadonly(path)) return "This name is reserved";
   if (Object.keys(files).some((x) => x.startsWith(`${path}/`))) return "There is such a folder";
   if (dirs.some((x) => Object.hasOwn(files, x))) return "A file can't be a folder";
   const isNew = !Object.hasOwn(files, path);
@@ -60,7 +60,7 @@ function remove(sigState, path) {
 
 // Shown when the mouse is over a file or a folder
 function DeleteButton({ path, sigState }) {
-  if (isGenerated(path) || sigDebug.value) return null;
+  if (isReadonly(path) || sigDebug.value) return null;
   const onclick = (ev) => {
     ev.stopPropagation(); // Do not open the file
     remove(sigState, path);
@@ -80,7 +80,7 @@ function DeleteButton({ path, sigState }) {
 const Row = ({ level, path, isSelected, onclick, sigState, children }) => html`<div
   class="group flex items-center gap-1.5 h-[22px] px-2 cursor-pointer
     ${isSelected ? "bg-selected" : "hover:bg-hover"}
-    ${isGenerated(path) ? "text-muted" : ""}"
+    ${isReadonly(path) ? "text-muted" : ""}"
   title=${path}
   onclick=${onclick}
 >
@@ -114,7 +114,7 @@ function NewFile({ sigState }) {
 }
 
 function File({ name, path, level, sigState }) {
-  const isSelected = sigState.value.file === path;
+  const isSelected = sigState.value.file === path && !sigState.value.snapshot;
   // Click on the selected file closes it
   const onclick = () => update(sigState, { file: isSelected ? "" : path, moveTo: null });
   return html`<${Row} ...${{ level, path, isSelected, onclick, sigState }}>

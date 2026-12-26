@@ -3,10 +3,13 @@ import { Icon } from "./controls.js";
 import { update } from "./util.js";
 
 const MIN_SIZE = 7; // Smallest size of an open panel
+const TITLE_SIZE = "1.75rem"; // Height of a title, a line of text and py-1
 const OPPOSITE = { bottom: "top", left: "right", right: "left" };
 
 // Panels in a row or in a column: [{ name, title, size, content }]. title is optional and
-// stays visible when the panel is shut, size is the default one. All sizes are percent.
+// stays visible when the panel is shut, size is the default one. Heights are percent of all
+// panels together, widths are percent of the window: left and right panels do not depend on
+// each other.
 // The first panel is the main area: it is always open and takes the space that is left.
 // The rest are at the given side of it: "bottom", "left" or "right".
 // Drag a line to resize the two open panels next to it, double click to reset the size,
@@ -16,7 +19,10 @@ export function Panels({ sigState, side = "bottom", panels }) {
   const root = useRef();
   const sigDrag = useSignal({}); // Changes of the layout while a line is being dragged
   const isBottom = side === "bottom";
+  // Snapping is animated. Dragging is not, the line must stay under the mouse
+  const transition = Object.keys(sigDrag.value).length ? "" : "transition-size";
   const length = isBottom ? "height" : "width";
+  const unit = isBottom ? "%" : "vw";
 
   const layout = panels.map(({ name, size }) => (
     { size, open: true, ...sigState.value[name], ...sigDrag.value[name] }));
@@ -24,7 +30,8 @@ export function Panels({ sigState, side = "bottom", panels }) {
 
   // Panels and lines alternate, so panel i is child i * 2
   const getRect = (i) => root.current.children[i * 2].getBoundingClientRect();
-  const toPercent = (pixels) => (pixels / root.current.getBoundingClientRect()[length]) * 100;
+  const toPercent = (pixels) =>
+    (pixels / (isBottom ? root.current.getBoundingClientRect().height : window.innerWidth)) * 100;
 
   // Get the layout with a new size of panel i, at the expense of the open panel before it
   const resize = (i, size) => {
@@ -82,17 +89,18 @@ export function Panels({ sigState, side = "bottom", panels }) {
   >
     ${panels.map((panel, i) => {
       const { size, open } = layout[i];
-      const flex = i === 0 ? "1 1 0" : open ? `0 1 ${size}%` : "0 0 auto";
+      const min = open ? `${MIN_SIZE}${unit}` : panel.title ? TITLE_SIZE : "0px";
+      const flex = i === 0 ? "1 1 0" : `0 1 ${open ? `${size}${unit}` : min}`;
       return html`
         ${i > 0 && renderLine(panel, i, layout[i])}
         <div
-          class="overflow-hidden flex flex-col"
-          style="flex:${flex}; min-${length}:${open ? MIN_SIZE : 0}%"
+          class="overflow-hidden flex flex-col ${transition}"
+          style="flex:${flex}; min-${length}:${min}"
         >
           ${panel.title && html`<div
-            class="flex-none flex justify-between gap-2 px-3 py-1 text-[11px] font-bold uppercase whitespace-nowrap"
+            class="flex-none flex items-center justify-between gap-2 px-3 py-1 text-[11px] font-bold uppercase whitespace-nowrap"
           >${panel.title}<//>`}
-          <div class="flex-grow min-h-0 flex flex-col ${open ? "" : "hidden"}">${panel.content}<//>
+          <div class="flex-grow min-h-0 flex flex-col ${transition} ${open ? "" : "invisible"}">${panel.content}<//>
         <//>
       `;
     })}

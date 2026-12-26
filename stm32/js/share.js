@@ -1,13 +1,11 @@
 // Shares the project as a link. The project is in the link itself, after "#": the board, and
 // files that differ from the ones that the IDE makes for that board. Nothing is uploaded
 
-import { isGenerated, showError } from "./build.js";
-import { sigDebug } from "./debug.js";
+import { showError } from "./build.js";
 import { appendLog } from "./log.js";
 import { generateProjectFiles, getMicro } from "./micro.js";
-import { loadMongoose, MONGOOSE_FILES } from "./mongoose.js";
-import { loadFiles } from "./toolbar.js";
-import { isGoodPath, MAX_PROJECT_SIZE, replaceProject } from "./util.js";
+import { isReadonly, listBinary, openProject, packProject } from "./project.js";
+import { isGoodPath } from "./util.js";
 
 const PREFIX = "#project=";
 const MAX_LINK = 100000; // Longer links do not work in many places
@@ -30,34 +28,26 @@ export async function unpack(text) {
   return JSON.parse(new TextDecoder().decode(await convert(bytes, new DecompressionStream("deflate-raw"))));
 }
 
-// Return { board, micro, files, removed, hasMongoose }. files: new and changed ones,
-// removed: names of deleted ones. Mongoose is large, and this site has it: leave it out
-export async function getChanges({ board, micro, files }) {
-  const original = await generateProjectFiles(micro, board);
-  const changed = Object.entries(files).filter(([path, text]) =>
-    !isGenerated(path) && !MONGOOSE_FILES.includes(path) && text !== original[path]);
-  const binary = changed.find(([, text]) => typeof text !== "string");
-  if (binary) throw new Error(`${binary[0]} is not a text file`);
+// Return the project without files that the IDE makes for this board, see packProject(). files:
+// new and changed ones, removed: names of deleted ones
+export async function getChanges(state) {
+  const { files, ...project } = packProject(state);
+  const original = await generateProjectFiles(project.micro, project.board);
   return {
-    board, micro,
-    files: Object.fromEntries(changed),
+    ...project,
+    files: Object.fromEntries(Object.entries(files).filter(([path, text]) => text !== original[path])),
     removed: Object.keys(original).filter((path) => !Object.hasOwn(files, path)),
-    hasMongoose: MONGOOSE_FILES.every((path) => Object.hasOwn(files, path)),
   };
 }
 
-// Opposite of getChanges(): return all project files
+// Opposite of getChanges(): return the project, see packProject()
 export async function applyChanges({ board, micro, files, removed, hasMongoose }) {
   if (!getMicro(micro, board)) throw new Error("unknown MCU");
-  const isGood = ([path, text]) => isGoodPath(path) && !isGenerated(path) && typeof text === "string";
+  const isGood = ([path, text]) => isGoodPath(path) && !isReadonly(path) && typeof text === "string";
   if (!Object.entries(files).every(isGood)) throw new Error("bad project files");
-  const all = {
-    ...await generateProjectFiles(micro, board),
-    ...(hasMongoose && await loadMongoose()),
-    ...files,
-  };
+  const all = { ...await generateProjectFiles(micro, board), ...files };
   for (const path of removed) delete all[path];
-  return all;
+  return { board, micro, files: all, hasMongoose };
 }
 
 // Copy the link to the clipboard. Return true if it is copied
@@ -69,6 +59,8 @@ export async function shareProject(sigState) {
     await navigator.clipboard.writeText(link);
     appendLog(sigState, `Link to this project is copied, ${link.length} characters. Anyone who has it can read your code`);
     if (link.length > LONG_LINK) appendLog(sigState, "Some chats cut links that long, check that it opens");
+    const binary = listBinary(sigState.value.files);
+    if (binary.length) appendLog(sigState, `Binary files are not in the link: ${binary.join(", ")}`);
     if (changes.hasMongoose) appendLog(sigState, "mongoose.c and mongoose.h are not in the link, it uses the ones from this site");
     return true;
   } catch (err) {
@@ -84,17 +76,13 @@ export async function openShared(sigState) {
   // Otherwise, a page refresh loads the project again and drops the changes
   history.replaceState(null, "", location.href.split("#")[0]);
   try {
-    const { board, micro, ...changes } = await unpack(text).catch(() => {
+    const changes = await unpack(text).catch(() => {
       throw new Error("the link is damaged or cut off");
     });
-    const files = await applyChanges({ board, micro, ...changes });
-    const size = Object.values(files).reduce((sum, x) => sum + x.length, 0);
-    if (size > MAX_PROJECT_SIZE) throw new Error("the project is larger than 3 MB");
-    if (sigDebug.value) throw new Error("stop debugging and open the link again");
-    if (sigState.value.isEdited && !confirm("Replace your project with the one from the link? This can't be undone")) return;
-    replaceProject(sigState, { board, micro, files, noCmsis: false });
-    appendLog(sigState, `Loaded a project from the link, MCU: ${micro}`);
-    loadFiles(sigState); // CMSIS folders
+    const project = await applyChanges(changes);
+    const question = sigState.value.isEdited && "Replace your project with the one from the link? This can't be undone";
+    if (!await openProject(sigState, project, question)) return;
+    appendLog(sigState, `Loaded a project from the link, MCU: ${project.micro}`);
   } catch (err) {
     showError(sigState, `Can't open the project from the link: ${err.message}`);
   }

@@ -1,9 +1,10 @@
-// Right panel: debugger, peripherals and AI agent
+// Right panel: history, peripherals, debugger and AI agent
 
 import { AgentPanel, AgentTitle } from "./agentpanel.js";
 import { html } from "./bundle.js";
 import { Caret, Indent, Link } from "./controls.js";
 import { listBreakpoints, sigDebug, togglePeripheral } from "./debug.js";
+import { HistoryPanel, HistoryTitle } from "./history.js";
 import { getMicro } from "./micro.js";
 import { Panels } from "./panel.js";
 import { formatBits, formatField, getPeripherals } from "./periph.js";
@@ -64,7 +65,7 @@ function Register({ sigState, path, name, addr, text, isUnsafe, fields }) {
       title="${name}, ${hex(addr)}\n${text}${note}"
       classes="font-mono text-xs"
       value=${isUnsafe ? "not read" : value}
-    >${name}<//>
+    >${name} <span class="text-faint">${hex(addr)}<//><//>
     ${isOpen && fields.map((x) => html`<${TreeRow}
       level=${2}
       title="${x.name}, bits ${formatBits(x.mask)}\n${x.text}"
@@ -83,15 +84,8 @@ function ManualLink({ sigState }) {
 }
 
 function Peripherals({ sigState }) {
-  const list = getPeripherals(sigState.value);
-  const isStopped = sigDebug.value?.status === "stopped";
   return html`<div class="flex-grow min-h-0 overflow-auto pb-2">
-    ${!isStopped && html`<div class="px-3 pb-2 text-xs text-muted">
-      ${list.length ? "Stop the program to see values"
-        : sigState.value.micro ? "Build the project to see the peripherals"
-        : "Select a board to see its peripherals"}
-    <//>`}
-    ${list.map(({ name, addr, getRegisters }) => {
+    ${getPeripherals(sigState.value).map(({ name, addr, getRegisters }) => {
       const isOpen = !!sigState.value.openPeripherals?.[name];
       return html`
         <${TreeRow}
@@ -99,7 +93,7 @@ function Peripherals({ sigState }) {
           isOpen=${isOpen}
           onclick=${() => togglePeripheral(sigState, name)}
           title="${name}, ${hex(addr)}"
-        >${name}<//>
+        >${name} <span class="text-xs text-faint">${hex(addr)}<//><//>
         ${isOpen && getRegisters().map((x) => html`<${Register}
           sigState=${sigState}
           path="${name}.${x.name}"
@@ -118,7 +112,13 @@ export function DebugPanel({ sigState }) {
   return html`<div class="flex-grow min-h-0 flex flex-col bg-panel">
     <${Panels} sigState=${sigState} panels=${[
       {
+        title: html`<${HistoryTitle} sigState=${sigState} />`,
+        content: html`<${HistoryPanel} sigState=${sigState} />`,
+      },
+      {
+        name: "debugPeripherals",
         title: html`Peripherals<${ManualLink} sigState=${sigState} />`,
+        size: 12,
         content: html`<${Peripherals} sigState=${sigState} />`,
       },
       section("debugVariables", "Variables", variables),

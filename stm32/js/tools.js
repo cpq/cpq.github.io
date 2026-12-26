@@ -1,9 +1,10 @@
 // Tools for Claude: what it can do in the IDE. See agent.js
 
-import { buildProject, isGenerated } from "./build.js";
+import { buildProject } from "./build.js";
 import { pauseOrContinue, listBreakpoints, sigDebug, startDebug, step, stopDebug, toggleBreakpoint, togglePeripheral } from "./debug.js";
 import { usesClang } from "./make.js";
 import { formatField, getPeripherals } from "./periph.js";
+import { isReadonly } from "./project.js";
 import { searchFiles } from "./search.js";
 import { addFile } from "./sidebar.js";
 import { flashProject } from "./toolbar.js";
@@ -47,7 +48,7 @@ function setText(sigState, path, text, offset, lines) {
 }
 
 function checkEditable(path) {
-  if (isGenerated(path)) throw new Error(`${path} is read-only, it is not a part of the project`);
+  if (isReadonly(path)) throw new Error(`${path} is read-only`);
   if (sigDebug.value) throw new Error("Files can't be changed while debugging, stop the debugger first");
 }
 

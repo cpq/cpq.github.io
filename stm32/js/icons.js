@@ -1,5 +1,6 @@
 // Most of them are from https://github.com/danklammer/bytesize-icons
 export const ICONS = {
+  'camera': '<path d="M2 8 L9 8 12 4 20 4 23 8 30 8 30 26 2 26 Z" /><circle cx="16" cy="16" r="5" />',
   'check': '<path d="M2 18 L11 27 30 6" />',
   'chevron-bottom': '<path d="M30 12 L16 24 2 12" />',
   'chevron-left': '<path d="M20 30 L8 16 20 2" />',
@@ -8,13 +9,13 @@ export const ICONS = {
   'close': '<path d="M2 30 L30 2 M30 30 L2 2" />',
   'copy': '<path d="M3 11 L21 11 21 29 3 29 Z M11 11 L11 3 29 3 29 21 21 21" />',
   'debug-start': '<path stroke-width="0" fill="currentColor" d="M4 4 L7.6 4 7.6 28 4 28 Z M11 4 L28 16 11 28 Z" />',
+  'diff': '<path d="M16 3 L16 19 M8 11 L24 11 M8 28 L24 28" />',
   'download': '<path d="M9 22 C0 23 1 12 9 13 6 2 23 2 22 10 32 7 32 23 23 22 M11 26 L16 30 21 26 M16 16 L16 30" />',
   'external': '<path d="M14 9 L3 9 3 29 23 29 23 18 M18 4 L28 4 28 14 M28 4 L14 18" />',
   'hammer': '<path d="M6 4 L20 4 C25 4 28 7 29 12 L20 12 6 12 Z M11 12 L11 29 17 29 17 12" />',
   'lightning': '<path d="M18 13 L26 2 8 13 14 19 6 30 24 19 Z" />',
   'share': '<path d="M12 14 L22 8 M12 18 L22 24" /><circle cx="8" cy="16" r="4" /><circle cx="26" cy="6" r="4" /><circle cx="26" cy="26" r="4" />',
   'message': '<path d="M2 4 L30 4 30 22 16 22 8 29 8 22 2 22 Z" />',
-  'more': '<circle cx="16" cy="6" r="2" fill="currentColor" /> <circle cx="16" cy="16" r="2" fill="currentColor" /> <circle cx="16" cy="26" r="2" fill="currentColor" />',
   'network': '<path d="M11 3 L21 3 21 11 11 11 Z M2 21 L12 21 12 29 2 29 Z M20 21 L30 21 30 29 20 29 Z M16 11 L16 16 M7 21 L7 16 25 16 25 21" />',
   'pause': '<path d="M23 2 L23 30 M9 2 L9 30" />',
   'plug': '<path d="M11 2 L11 9 M21 2 L21 9 M7 9 L25 9 25 14 C25 20 21 23 16 23 11 23 7 20 7 14 Z M16 23 L16 30" />',
@@ -23,5 +24,6 @@ export const ICONS = {
   'step-over': '<path d="M4 17 C6 6 22 4 27 14 M28 5 L27 14 L18 13" /><circle cx="15" cy="25" r="3" />',
   'stop': '<rect x="5" y="5" width="22" height="22" stroke-width="3.5" stroke-linejoin="miter" />',
   'trash': '<path d="M28 6 L6 6 8 30 24 30 26 6 4 6 M16 12 L16 24 M21 12 L20 24 M11 12 L12 24 M12 6 L13 2 19 2 20 6" />',
+  'undo': '<path d="M10 6 L3 14 10 22 M3 14 L18 14 C26 14 30 18 30 26" />',
   'upload': '<path d="M9 22 C0 23 1 12 9 13 6 2 23 2 22 10 32 7 32 23 23 22 M11 18 L16 14 21 18 M16 14 L16 29" />',
 };

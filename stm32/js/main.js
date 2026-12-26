@@ -10,11 +10,14 @@ import { Sidebar } from "./sidebar.js";
 import { Ace } from "./ace.js";
 import { Panels } from "./panel.js";
 import { DebugPanel } from "./debugpanel.js";
+import { getSelected } from "./history.js";
+import { DiffView } from "./diff.js";
 import { resumeDebug, sigDebug, toggleBreakpoint } from "./debug.js";
 import { shiftLines } from "./lines.js";
 import { getWords } from "./complete.js";
 import { ConnectButton } from "./serial.js";
 import { addEntries } from "./log.js";
+import { isReadonly } from "./project.js";
 import { openShared } from "./share.js";
 import { isCmsis, update } from "./util.js";
 
@@ -25,7 +28,7 @@ function persistentState(state) {
   for (const [name, text] of Object.entries(state.files)) {
     if (!isCmsis(name) && typeof text === "string") files[name] = text;
   }
-  return { ...state, files, logs: (state.logs ?? []).slice(-50), moveTo: null };
+  return { ...state, files, logs: (state.logs ?? []).slice(-50), moveTo: null, snapshot: null };
 }
 
 // One feature in the intro: a highlighted name and its description
@@ -96,7 +99,7 @@ function Editor({sigState}) {
   // While debugging, line numbers must match the running firmware
   const debug = sigDebug.value;
   const stop = debug?.stack?.[0]; // Where the firmware is stopped
-  const isEditable = file in files && !isBinary && !isCmsis(file) && !debug;
+  const isEditable = file in files && !isBinary && !isReadonly(file) && !debug;
   const isSource = !isBinary && /\.[chsS]$/.test(file); // Can have breakpoints
   const breakpoints = sigState.value.breakpoints?.[file];
   const onchange = (text, delta) => {
@@ -212,12 +215,12 @@ function App() {
   }, []);
 
   const middle = html`<${Panels} sigState=${sigState} panels=${[
-    { content: h(Editor, { sigState }) },
+    { content: h(getSelected(sigState.value) ? DiffView : Editor, { sigState }) },
     { name: "console", size: 20, content: h(Console, { sigState }) },
   ]} />`;
   const right = html`<${Panels} sigState=${sigState} side="right" panels=${[
     { content: middle },
-    { name: "debugger", size: 22, content: h(DebugPanel, { sigState }) },
+    { name: "debugger", size: 18, content: h(DebugPanel, { sigState }) },
   ]} />`;
 
   return html` <div

@@ -1,40 +1,17 @@
 // Downloads CMSIS files, and keeps them unpacked in the browser
 
 import { signal } from "./bundle.js";
+import { accessDb } from "./db.js";
 import { getMicro } from "./micro.js";
 
-const DB_NAME = "stm32-cmsis-cache";
-const DB_VERSION = 4; // Increase when paths of the cached files change
-const STORE = "extracted";
+// Increase the version when paths of the cached files change
+const DB = { name: "stm32-cmsis-cache", version: 4, storeName: "extracted" };
 const CORE_VERSION = "5.9.0";
-
-// Wait for an IndexedDB request, return its result
-const waitFor = (req) =>
-  new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-
-// Open the cache, let fn(store) make a request to it, return the result
-async function accessCache(mode, fn) {
-  const req = indexedDB.open(DB_NAME, DB_VERSION);
-  req.onupgradeneeded = () => {
-    const db = req.result;
-    if (db.objectStoreNames.contains(STORE)) db.deleteObjectStore(STORE);
-    db.createObjectStore(STORE);
-  };
-  const db = await waitFor(req);
-  try {
-    return await waitFor(fn(db.transaction(STORE, mode).objectStore(STORE)));
-  } finally {
-    db.close();
-  }
-}
 
 // Return files of an archive. key: its name in the cache. dir: folder for the files.
 // wanted: regular expression for the paths to unpack
 async function fetchRepo({ key, dir, url, wanted }, log) {
-  const cached = await accessCache("readonly", (store) => store.get(key));
+  const cached = await accessDb(DB, "readonly", (store) => store.get(key));
   if (cached) {
     log(`Using cached extracted ${dir}`);
     return cached;
@@ -51,7 +28,7 @@ async function fetchRepo({ key, dir, url, wanted }, log) {
   const texts = await Promise.all(entries.map((x) => x.async("text")));
   const files = Object.fromEntries(entries.map((x, i) => [`${dir}/${getName(x)}`, texts[i]]));
 
-  await accessCache("readwrite", (store) => store.put(files, key));
+  await accessDb(DB, "readwrite", (store) => store.put(files, key));
   log(`Cached ${entries.length} extracted files for ${dir}`);
   return files;
 }
