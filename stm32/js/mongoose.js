@@ -10,7 +10,7 @@ import { getMicro } from "./micro.js";
 import { update } from "./util.js";
 
 // Ethernet drivers, by MCU series
-const DRIVERS = { c5: "STM32C", f7: "STM32F", h5: "STM32H", h7: "STM32H", n6: "STM32N" };
+const DRIVERS = { c5: "STM32C", f4: "STM32F", f7: "STM32F", h5: "STM32H", h7: "STM32H", n6: "STM32N" };
 
 const makeConfig = (driver) => `\
 #pragma once

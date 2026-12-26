@@ -1,5 +1,6 @@
 export const Boards = [
   { name: "Nucleo-C5A3ZG", micro: "stm32c5a3zg", leds: "A5,G1,G2" },
+  { name: "Nucleo-F429ZI", micro: "stm32f429zi" },
   { name: "Nucleo-F756ZG", micro: "stm32f756zg" },
   { name: "Nucleo-G431KB", micro: "stm32g431kb", leds: "B8" },
   { name: "Nucleo-H563ZI", micro: "stm32h563zi", leds: "B0,F4,G4" },
@@ -18,6 +19,15 @@ const MANUALS_URL = "https://www.st.com/resource/en/reference_manual";
 // Data, heap and stack go to the first RAM region. Others get a section in link.ld each,
 // for variables with __attribute__((section(".dtcm"))), where .dtcm is the region name.
 // eth is set for MCUs with Ethernet: the RAM region for .eth_ram, for Ethernet DMA
+
+// DMA and Ethernet can't use ccm
+const makeF4Ram = (ram) => [
+  { name: "ram", origin: 0x20000000, length: ram },
+  { name: "ccm", origin: 0x10000000, length: 64 },
+];
+// Serial port and LED of Nucleo-64 boards. Used for F4 chips without Ethernet, as not all
+// of them have USART3
+const NUCLEO64 = { uart: "USART2", uart_pins: "A2,A3", leds: "A5" };
 
 // DMA1, DMA2 and Ethernet can't use dtcm. sram needs its clock enabled before use
 const makeH7Ram = (axi, sram) => [
@@ -54,6 +64,56 @@ const N6_FLASH = [{ name: "code", origin: 0x34180400, length: 255 }];
 const N6_RAM = [{ name: "ram", origin: 0x34000000, length: 1536 }];
 
 const Micros = {
+  f4: {
+    cmsis_repo_version: "v2.6.11",
+    cpu_flags: "-mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16 --target=thumbv7em-none-eabihf",
+    uart: "USART3",
+    uart_pins: "D8,D9", // TX, RX
+    leds: "B0,B7,B14",
+    manuals: {
+      "01": "rm0368-stm32f401xbc-and-stm32f401xde-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+      "05,07,15,17,27,29,37,39": "rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+      "10": "rm0401-stm32f410-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+      "11": "rm0383-stm32f411xce-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+      "12": "rm0402-stm32f412-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+      "13,23": "rm0430-stm32f413423-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+      "46": "rm0390-stm32f446xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+      "69,79": "rm0386-stm32f469xx-and-stm32f479xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf",
+    },
+    // "?" in the device is the package letter: stm32f412zg -> stm32f412zx
+    chips: [
+      { families: "01", models: "cb,rb,vb", ram: 64, flash: 128, device: "stm32f401xc", ...NUCLEO64 },
+      { families: "01", models: "cc,rc,vc", ram: 64, flash: 256, device: "stm32f401xc", ...NUCLEO64 },
+      { families: "01", models: "cd,rd,vd", ram: 96, flash: 384, device: "stm32f401xe", ...NUCLEO64 },
+      { families: "01", models: "ce,re,ve", ram: 96, flash: 512, device: "stm32f401xe", ...NUCLEO64 },
+      { families: "05", models: "oe", ram: makeF4Ram(128), flash: 512, ...NUCLEO64 },
+      { families: "05,15", models: "og,rg,vg,zg", ram: makeF4Ram(128), flash: 1024, ...NUCLEO64 },
+      { families: "07,17", models: "ie,ve,ze", ram: makeF4Ram(128), flash: 512, eth: "ram" },
+      { families: "07,17", models: "ig,vg,zg", ram: makeF4Ram(128), flash: 1024, eth: "ram" },
+      { families: "10", models: "c8,r8,t8", ram: 32, flash: 64, device: "stm32f410?x", ...NUCLEO64 },
+      { families: "10", models: "cb,rb,tb", ram: 32, flash: 128, device: "stm32f410?x", ...NUCLEO64 },
+      { families: "11", models: "cc,rc,vc", ram: 128, flash: 256, device: "stm32f411xe", ...NUCLEO64 },
+      { families: "11", models: "ce,re,ve", ram: 128, flash: 512, device: "stm32f411xe", ...NUCLEO64 },
+      { families: "12", models: "ce,re,ve,ze", ram: 256, flash: 512, device: "stm32f412?x", ...NUCLEO64 },
+      { families: "12", models: "cg,rg,vg,zg", ram: 256, flash: 1024, device: "stm32f412?x", ...NUCLEO64 },
+      { families: "13", models: "cg,mg,rg,vg,zg", ram: 320, flash: 1024, ...NUCLEO64 },
+      { families: "13,23", models: "ch,mh,rh,vh,zh", ram: 320, flash: 1536, ...NUCLEO64 },
+      { families: "27,29", models: "ag", ram: makeF4Ram(192), flash: 1024, eth: "ram" },
+      { families: "27,29,37,39", models: "ig,vg,zg", ram: makeF4Ram(192), flash: 1024, eth: "ram" },
+      { families: "27,29,37,39", models: "ai,ii,vi,zi", ram: makeF4Ram(192), flash: 2048, eth: "ram" },
+      { families: "29", models: "be,ie,ne,ve,ze", ram: makeF4Ram(192), flash: 512, eth: "ram" },
+      { families: "29,39", models: "bg,ng", ram: makeF4Ram(192), flash: 1024, eth: "ram" },
+      { families: "29,39", models: "bi,ni", ram: makeF4Ram(192), flash: 2048, eth: "ram" },
+      { families: "46", models: "mc,rc,vc,zc", ram: 128, flash: 256, ...NUCLEO64 },
+      { families: "46", models: "me,re,ve,ze", ram: 128, flash: 512, ...NUCLEO64 },
+      { families: "69", models: "ae,ve,ze", ram: makeF4Ram(320), flash: 512, ...NUCLEO64 },
+      { families: "69", models: "be,ie,ne", ram: makeF4Ram(320), flash: 512, eth: "ram" },
+      { families: "69,79", models: "ag,vg,zg", ram: makeF4Ram(320), flash: 1024, ...NUCLEO64 },
+      { families: "69,79", models: "bg,ig,ng", ram: makeF4Ram(320), flash: 1024, eth: "ram" },
+      { families: "69,79", models: "ai,vi,zi", ram: makeF4Ram(320), flash: 2048, ...NUCLEO64 },
+      { families: "69,79", models: "bi,ii,ni", ram: makeF4Ram(320), flash: 2048, eth: "ram" },
+    ],
+  },
   f7: {
     cmsis_repo_version: "v1.2.10",
     cpu_flags: "-mcpu=cortex-m7 -mfloat-abi=hard -mfpu=fpv5-sp-d16 --target=thumbv7em-none-eabihf",
@@ -314,19 +374,17 @@ export function getMicro(name, board) {
   const find = (x) => s?.chips.find((c) => has(c.families, family) && has(c.models, x));
   const c = (name.endsWith("q") && find(`${model}q`)) || find(model);
   if (!c) return null;
+  const { eth, leds, uart, uart_pins } = { ...s, ...c, ...b };
   const manual = Object.entries(s.manuals).find(([families]) => has(families, family))?.[1];
   return {
     name, series, family, model,
-    device: c.device ?? `stm32${series}${family}xx`,
+    device: c.device?.replace("?", model[0]) ?? `stm32${series}${family}xx`,
     cmsis_repo_version: s.cmsis_repo_version,
     cpu_flags: s.cpu_flags,
     ram: getRegions(c.ram, "ram", 0x20000000),
     flash: getRegions(c.flash, "flash", 0x08000000),
-    eth: c.eth === undefined ? s.eth : c.eth,
     manual: manual && `${MANUALS_URL}/${manual}`,
-    leds: b.leds ?? s.leds,
-    uart: s.uart,
-    uart_pins: b.uart_pins ?? s.uart_pins,
+    eth, leds, uart, uart_pins,
   };
 }
 

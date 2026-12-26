@@ -26,6 +26,16 @@ const PROBES = [
 
 // MCU names by the device ID, to refuse flashing a wrong chip
 const DEVICES = {
+  0x413: { name: "STM32F40x/F41x", match: /^f4(05|07|15|17)$/ },
+  0x419: { name: "STM32F42x/F43x", match: /^f4(27|29|37|39)$/ },
+  0x421: { name: "STM32F446", match: /^f446$/ },
+  0x423: { name: "STM32F401xB/C", match: /^f401$/ },
+  0x431: { name: "STM32F411", match: /^f411$/ },
+  0x433: { name: "STM32F401xD/E", match: /^f401$/ },
+  0x434: { name: "STM32F469/F479", match: /^f4[67]9$/ },
+  0x441: { name: "STM32F412", match: /^f412$/ },
+  0x458: { name: "STM32F410", match: /^f410$/ },
+  0x463: { name: "STM32F413/F423", match: /^f4[12]3$/ },
   0x44e: { name: "STM32C55x/C562", match: /^c5(51|52|62)$/ },
   0x44f: { name: "STM32C53x/C542", match: /^c5(31|32|42)$/ },
   0x45a: { name: "STM32C59x/C5A3", match: /^c5(91|93|a3)$/ },
@@ -65,6 +75,11 @@ function f7Bank(offset, size, unit, first) {
   return sectors;
 }
 
+// Like f7Bank(), but the flash consists of two banks. Sectors of the second one are
+// numbered from 16
+const f7TwoBanks = (size, unit) =>
+  [...f7Bank(0, size / 2, unit, 0), ...f7Bank(size / 2, size / 2, unit, 16)];
+
 // Flash controllers, by the MCU series:
 //   ap: access port number of the CPU core
 //   id: address of the device ID register, or readId: function that returns it
@@ -89,11 +104,7 @@ const CONTROLLERS = {
     sectors: async (mcu, m, size) => {
       if (/^[23]/.test(m.family)) return f7Bank(0, size, 16 * 1024, 0);
       const hasTwoBanks = /^[67]/.test(m.family) && !((await mcu.read32(0x40023c14)) & bit(29));
-      if (!hasTwoBanks) return f7Bank(0, size, 32 * 1024, 0);
-      return [  // Sectors of the second bank are numbered from 16
-        ...f7Bank(0, size / 2, 16 * 1024, 0),
-        ...f7Bank(size / 2, size / 2, 16 * 1024, 16),
-      ];
+      return hasTwoBanks ? f7TwoBanks(size, 16 * 1024) : f7Bank(0, size, 32 * 1024, 0);
     },
   },
   h7: {  // RM0468, 4.9
@@ -142,6 +153,17 @@ const CONTROLLERS = {
 
 // No internal flash, see n6.js
 CONTROLLERS.n6 = { ap: 1, readId: n6.readId };
+
+// F4: like F7, but has other sectors
+CONTROLLERS.f4 = {  // RM0090
+  ...CONTROLLERS.f7,
+  sectors: async (mcu, m, size) => {
+    // Chips with 2 MB always have two banks. Some with 1 MB have an option bit for that
+    const hasTwoBanks = size === 0x200000 || (size === 0x100000 && /^(2[79]|3|69|79)/.test(m.family) &&
+      !!((await mcu.read32(0x40023c14)) & bit(30)));
+    return hasTwoBanks ? f7TwoBanks(size, 16 * 1024) : f7Bank(0, size, 16 * 1024, 0);
+  },
+};
 
 // G4: like L4, but has no "empty" flag, and one bank. G47x and G48x have two banks, and are
 // not supported
