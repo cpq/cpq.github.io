@@ -317,6 +317,7 @@ img { max-width: 100%; height: auto; }
   transition-property: color, background-color, box-shadow, transform;
 }
 .focus\:opacity-100:focus { opacity: 1; }
+.enabled\:z-\[1\]:enabled { z-index: 1; }  /* Before the rule for the focus, which wins */
 .focus-visible\:z-10:focus-visible { z-index: 10; }
 .focus-visible\:outline:focus-visible { outline-style: solid; }
 .focus-visible\:outline-2:focus-visible { outline-width: 2px; }

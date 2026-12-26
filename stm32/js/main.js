@@ -175,7 +175,7 @@ function Console({sigState}) {
       <${Tooltip} text="Clear logs" align="right">
         <${Button}
           icon="trash"
-          classes="rounded-r-none focus-visible:z-10"
+          classes="rounded-r-none enabled:z-[1] focus-visible:z-10"
           aria-label="Clear logs"
           disabled=${!logs.length}
           onclick=${onclear}
