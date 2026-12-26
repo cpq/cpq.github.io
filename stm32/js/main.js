@@ -4,7 +4,7 @@
 "use strict";
 import { h, html, render, useEffect, useLayoutEffect, useMemo, useRef, useSignalEffect, useSignal } from "./bundle.js";
 import { Toolbar, download } from "./toolbar.js";
-import { Button, Tooltip } from "./controls.js";
+import { Button, Icon, Link, Tooltip } from "./controls.js";
 import { hexDump } from "./hex.js";
 import { Sidebar } from "./sidebar.js";
 import { Ace } from "./ace.js";
@@ -28,20 +28,49 @@ function persistentState(state) {
   return { ...state, files, logs: (state.logs ?? []).slice(-50), moveTo: null };
 }
 
+// One feature in the intro: a highlighted name and its description
+const Feature = ({ name, children }) => html`<li class="mb-2">
+  <span class="font-semibold text-ink">${name}.<//> ${children}
+<//>`;
+
+// A link at the bottom of the intro
+const IntroLink = ({ href, children }) => html`<li>
+  <${Link} href=${href} classes="inline-flex items-center gap-2 text-link hover:underline">
+    ${children} <${Icon} name="external" classes="flex-none" css="width: 0.8rem; height: 0.8rem" />
+  <//>
+<//>`;
+
 // Shown in place of the editor when no file is open
 function Intro() {
   return html`<div class="flex-grow min-h-0 overflow-auto flex">
-    <div class="m-auto max-w-lg p-8 text-muted leading-relaxed">
-      <h1 class="mb-3 text-xl font-bold text-ink">STM32 baremetal IDE<//>
+    <div class="w-full px-16 py-8 text-muted leading-relaxed">
+      <h1 class="mb-3 text-xl font-bold text-ink">In-browser STM32 bare metal IDE<//>
       <p class="mb-3">
-        This is a CMSIS-only, bare metal IDE for STM32 that runs in your browser. You can:
+        The complete STM32 development cycle - edit, build, flash, debug - fully in your browser.
+        No backends, no installations, no frameworks. Select a board to get a minimal, CMSIS-only
+        blinky firmware, then build it, flash it and see the logs.
       <//>
-      <ul class="list-disc pl-5">
-        <li>edit source files<//>
-        <li>build firmware<//>
-        <li>flash it to the board<//>
-        <li>see the serial logs<//>
-        <li>debug it live: breakpoints, variables and peripherals<//>
+      <ul class="mb-3 list-disc pl-5">
+        <${Feature} name="Build">The build is done using WebAssembly clang.<//>
+        <${Feature} name="Flash">
+          Flashing is done using Chrome/Edge USB support, so also completely browser-based.
+        <//>
+        <${Feature} name="Debug">
+          Live debugging with breakpoints, variables and peripherals. The IDE talks directly to the
+          SWD debug registers over the ST-LINK protocol.
+        <//>
+        <${Feature} name="AI agents">
+          The IDE provides an API for AI agents, so your agent can write firmware, debug and
+          flash it directly through the IDE's Chrome tab. No API keys need to be shared.
+        <//>
+        <${Feature} name="Share">
+          The projects can be shared - a shared link just embeds everything required.
+        <//>
+      <//>
+      <ul>
+        <${IntroLink} href="https://www.youtube.com/watch?v=A3yH4udSsD4">2-minute intro video<//>
+        <${IntroLink} href="https://www.youtube.com/watch?v=7AYAQRehNbk">1-minute AI session video<//>
+        <${IntroLink} href="https://github.com/cpq/cpq.github.io/tree/master/stm32">Source code<//>
       <//>
     <//>
   <//>`;

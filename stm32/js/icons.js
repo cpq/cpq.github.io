@@ -9,6 +9,7 @@ export const ICONS = {
   'copy': '<path d="M3 11 L21 11 21 29 3 29 Z M11 11 L11 3 29 3 29 21 21 21" />',
   'debug-start': '<path stroke-width="0" fill="currentColor" d="M4 4 L7.6 4 7.6 28 4 28 Z M11 4 L28 16 11 28 Z" />',
   'download': '<path d="M9 22 C0 23 1 12 9 13 6 2 23 2 22 10 32 7 32 23 23 22 M11 26 L16 30 21 26 M16 16 L16 30" />',
+  'external': '<path d="M14 9 L3 9 3 29 23 29 23 18 M18 4 L28 4 28 14 M28 4 L14 18" />',
   'hammer': '<path d="M6 4 L20 4 C25 4 28 7 29 12 L20 12 6 12 Z M11 12 L11 29 17 29 17 12" />',
   'lightning': '<path d="M18 13 L26 2 8 13 14 19 6 30 24 19 Z" />',
   'share': '<path d="M12 14 L22 8 M12 18 L22 24" /><circle cx="8" cy="16" r="4" /><circle cx="26" cy="6" r="4" /><circle cx="26" cy="26" r="4" />',
