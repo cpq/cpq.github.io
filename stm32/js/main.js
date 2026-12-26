@@ -122,10 +122,8 @@ function Console({sigState}) {
       onscroll=${onscroll}
       class="flex-grow min-h-0 overflow-auto p-2 font-mono text-xs whitespace-pre-wrap"
     >
-      ${logs.length
-        ? logs.map(({ id, text, isSerial }) =>
-            html`<div key=${id} class="min-h-[1rem] ${isSerial ? "text-fuchsia-400" : ""}">${text}<//>`)
-        : "Console..."}
+      ${logs.map(({ id, text, isSerial }) =>
+        html`<div key=${id} class="min-h-[1rem] ${isSerial ? "text-fuchsia-400" : ""}">${text}<//>`)}
     <//>
     <div class="absolute top-2 right-5 z-10 flex rounded bg-editor">
       <${Tooltip} text="Clear logs" align="right">

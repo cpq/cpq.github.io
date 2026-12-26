@@ -157,12 +157,22 @@ function Tree({ node, level, base, sigState }) {
   `;
 }
 
+// Shown in the empty sidebar. The arrow points up, at the board selector in the toolbar
+const BoardHint = () => html`<div class="flex items-end gap-2 pl-8 pr-2 text-amber-400">
+  <svg viewBox="0 0 48 64" class="flex-none w-12 h-16" aria-hidden="true"
+    fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M46 54C18 52 9 32 12 5M5 14l7-9 8 8" />
+  <//>
+  Select a board to start
+<//>`;
+
 function FileList({ sigState }) {
   const files = Object.keys(sigState.value.files);
   const tree = makeTree(files);
   const isLoading = sigLoading.value > 0 && files.length > 0;
   for (const name of isLoading ? CMSIS_DIRS : []) tree.dirs[name] ??= { isLoading };
   return html` <div class="flex-grow overflow-auto pt-2 pb-10">
+    ${!sigState.value.board && !files.length && h(BoardHint)}
     <${Tree} node=${tree} level=${0} base="" sigState=${sigState} />
     ${files.length > 0 && !sigDebug.value && html`<${NewFile} sigState=${sigState} />`}
   <//>`;
