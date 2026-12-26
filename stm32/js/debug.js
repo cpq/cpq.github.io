@@ -2,7 +2,7 @@
 
 import { signal } from "./bundle.js";
 import { buildProject, getDebugInfo, showError } from "./build.js";
-import { CATCH_FAULTS, DEMCR, getCallStack, openCpu, readCrash, readVariables, stepLine } from "./cpu.js";
+import { CATCH_FAULTS, DEMCR, getCallStack, openCpu, readCrash, readLocals, readVariables, stepLine } from "./cpu.js";
 import { attachFirmware, flashFirmware } from "./flash.js";
 import { findAddresses } from "./lines.js";
 import { appendLog } from "./log.js";
@@ -10,13 +10,13 @@ import { readRegisters } from "./periph.js";
 import { getPortOptions } from "./serial.js";
 import { formatPlace, isCmsis, sleep, update } from "./util.js";
 
-// State of the debugger, null when not debugging: { status, stack, variables, registers,
-// crash }. status is "starting", "running" or "stopped". When stopped, the others are set,
-// see getCallStack(), readVariables(), readRegisters() and readCrash()
+// State of the debugger, null when not debugging: { status, stack, frame, locals, globals,
+// registers, crash }. status is "starting", "running" or "stopped". When stopped, the others
+// are set, see getCallStack(), readFrame(), readRegisters() and readCrash()
 export const sigDebug = signal(null);
 
-// { cpu, mcu, lines, frames, variables, close }: see cpu.js, lines.js. close()
-// disconnects the probe
+// { cpu, mcu, lines, frames, functions, variables, close }: see cpu.js, lines.js, dwarf.js.
+// close() disconnects the probe
 let session = null;
 let queue = Promise.resolve(); // The last operation with the probe
 
@@ -90,6 +90,63 @@ export function togglePeripheral(sigState, name) {
   if (!old[name]) return operate(sigState, (current) => showRegisters(sigState, current));
 }
 
+// Read variables, as a function in the call stack sees them. Return { frame, locals, globals }.
+// frame: that function. globals: variables of the project, and those that the user has added
+async function readFrame(sigState, current, stack, frame) {
+  const { watches = [], openVariables = {}, variableFormats = {} } = sigState.value;
+  const target = { ...current, open: openVariables, formats: variableFormats };
+  const list = current.variables.filter((x) => isSource(sigState, x.path) || watches.includes(x.name));
+  const locals = await readLocals(target, frame, frame === stack[0]);
+  return { frame, locals, globals: await readVariables(target, list, frame) };
+}
+
+// Show variables of the given function in the call stack
+export const selectFrame = (sigState, frame) =>
+  operate(sigState, async (current) => {
+    const { stack } = sigDebug.value;
+    if (!stack?.includes(frame)) return; // Not stopped, or has stopped at another place
+    const variables = await readFrame(sigState, current, stack, frame);
+    sigDebug.value = { ...sigDebug.value, ...variables };
+  });
+
+// Open or close a struct, an array or a pointer. id: see readTree() in cpu.js
+export function toggleVariable(sigState, id) {
+  const old = sigState.value.openVariables ?? {};
+  update(sigState, { openVariables: { ...old, [id]: !old[id] } });
+  selectFrame(sigState, sigDebug.value?.frame);
+}
+
+// Choose how to show a variable. format: see getFormats() in cpu.js
+export function setFormat(sigState, id, format) {
+  update(sigState, { variableFormats: { ...sigState.value.variableFormats, [id]: format } });
+  selectFrame(sigState, sigDebug.value?.frame);
+}
+
+// Return a local variable the way it is kept in the list of deleted ones: "main.count"
+const getLocalName = (name) => `${sigDebug.value?.frame?.name}.${name}`;
+
+// Return parameters and local variables of the selected function, that the user has not deleted
+export const listLocals = ({ deletedLocals = [] }) =>
+  (sigDebug.value?.locals ?? []).filter((x) => !deletedLocals.includes(getLocalName(x.name)));
+
+export const deleteLocal = (sigState, name) =>
+  update(sigState, { deletedLocals: [...(sigState.value.deletedLocals ?? []), getLocalName(name)] });
+
+// Add a variable to the list, by name. A deleted local variable returns to its place
+export function addVariable(sigState, name) {
+  const { watches = [], deletedLocals = [] } = sigState.value;
+  if (deletedLocals.includes(getLocalName(name))) {
+    update(sigState, { deletedLocals: deletedLocals.filter((x) => x !== getLocalName(name)) });
+    return;
+  }
+  if (watches.includes(name)) return;
+  update(sigState, { watches: [...watches, name] });
+  selectFrame(sigState, sigDebug.value?.frame);
+}
+
+export const removeVariable = (sigState, name) =>
+  update(sigState, { watches: sigState.value.watches.filter((x) => x !== name) });
+
 // The CPU has stopped: find out where, and show that place in the editor
 async function showPlace(sigState, current) {
   const { cpu, mcu, lines, frames } = current;
@@ -101,9 +158,9 @@ async function showPlace(sigState, current) {
   // Default handlers of all interrupts are the same code, its name can be of any of them
   if (crash && !isSource(sigState, stack[0].path)) stack[0].name = "fault handler";
   const { addr, path, line, name } = top || stack[0];
-  const variables = await readVariables(mcu, current.variables);
+  const variables = await readFrame(sigState, current, stack, top || stack[0]);
   const { registers } = sigDebug.value; // Shown until the new ones are read
-  sigDebug.value = { status: "stopped", stack, variables, registers, crash };
+  sigDebug.value = { status: "stopped", stack, ...variables, registers, crash };
   const isKnown = path in sigState.value.files && (top || !crash);
   if (isKnown) update(sigState, { file: path, moveTo: null });
   const place = formatPlace({ path: isKnown && path, line, addr });
@@ -143,7 +200,7 @@ function endSession(sigState) {
 // failed. connect: flashFirmware() or attachFirmware()
 async function openSession(sigState, connect) {
   const log = (line) => appendLog(sigState, line);
-  let info = null; // Debug info of the firmware, see lines.js
+  let info = null; // Debug info of the firmware, see getDebugInfo()
   const getFirmware = async () => {
     const bin = await buildProject(sigState);
     if (!bin) return null;
@@ -157,9 +214,8 @@ async function openSession(sigState, connect) {
   if (!target) return null;
   try {
     const cpu = await openCpu(target.mcu);
-    const variables = info.variables.filter((x) => isSource(sigState, x.path));
     await target.mcu.write32(DEMCR, CATCH_FAULTS);
-    return { cpu, mcu: target.mcu, ...info, variables, close: target.close };
+    return { cpu, mcu: target.mcu, ...info, close: target.close };
   } catch (err) {
     await target.close();
     throw err;

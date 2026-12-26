@@ -2,8 +2,11 @@
 
 import { AgentPanel, AgentTitle } from "./agentpanel.js";
 import { html } from "./bundle.js";
-import { Caret, Indent, Link } from "./controls.js";
-import { listBreakpoints, sigDebug, togglePeripheral } from "./debug.js";
+import { AddField, Caret, DeleteButton, Indent, Link } from "./controls.js";
+import {
+  addVariable, deleteLocal, listBreakpoints, listLocals, removeVariable, selectFrame, setFormat, sigDebug,
+  togglePeripheral, toggleVariable,
+} from "./debug.js";
 import { HistoryPanel, HistoryTitle } from "./history.js";
 import { getMicro } from "./micro.js";
 import { Panels } from "./panel.js";
@@ -16,28 +19,106 @@ function showLine(sigState, path, line) {
   showText(sigState, path, before.reduce((sum, text) => sum + text.length + 1, 0));
 }
 
-// A name, if any, and a value or a place in the source code. A click shows that place
-function Row({ sigState, name, value, path, line, addr }) {
-  const isKnown = typeof sigState.value.files[path] === "string";
+const isText = (sigState, path) => typeof sigState.value.files[path] === "string";
+
+// A place in the source code, with a name, if any. A click shows that place. onselect: what
+// else to do on a click
+function Row({ sigState, name, path, line, addr, isSelected, onselect }) {
+  const isKnown = isText(sigState, path);
   const place = formatPlace({ path, line, addr });
   const text = isKnown ? place : place.split("/").at(-1); // The C library has long paths
+  const onclick = () => {
+    showLine(sigState, path, line);
+    onselect?.();
+  };
   return html`<button
     type="button"
-    class="w-full flex gap-3 px-3 py-0.5 text-left font-mono text-xs enabled:hover:bg-hover"
-    title=${value ? `${name} = ${value}, ${place}` : place}
+    class="w-full flex gap-3 px-3 py-0.5 text-left font-mono text-xs
+      ${isSelected ? "bg-selected" : "enabled:hover:bg-hover"}"
+    title=${place}
     disabled=${!isKnown}
-    onclick=${() => showLine(sigState, path, line)}
+    onclick=${onclick}
   >
     ${name && html`<span class="flex-none">${name}<//>`}
-    <span class="min-w-0 truncate ${name ? "ml-auto text-muted" : ""}">${value ?? text}<//>
+    <span class="min-w-0 truncate ${name ? "ml-auto text-muted" : ""}">${text}<//>
   <//>`;
 }
 
-// Variables, calls or breakpoints. error: text to show above them
+// Calls or breakpoints. error: text to show above them
 const Rows = ({ sigState, list, error }) => html`<div class="flex-grow min-h-0 overflow-auto">
   ${error && html`<div class="px-3 pb-1 text-xs text-red-400">${error}<//>`}
   ${list.map((x) => html`<${Row} sigState=${sigState} ...${x} />`)}
 <//>`;
+
+// Selector of the format of a variable, looks like a plain text
+const FormatSelect = ({ sigState, id, name, format, formats }) => html`<select
+  class="flex-none w-[4ch] appearance-none bg-transparent outline-none cursor-pointer text-faint
+    group-hover:text-ink"
+  title="Format"
+  aria-label="Format of ${name}"
+  onclick=${(ev) => ev.stopPropagation() /* It is not a click on the variable */}
+  onchange=${(ev) => setFormat(sigState, id, ev.target.value)}
+>
+  ${formats.map((x) => html`<option class="bg-panel text-ink" value=${x} selected=${x === format}>${x}<//>`)}
+<//>`;
+
+// A variable with its value, and its members when open. node: see readVariables(). A click opens
+// it, or shows where it is defined if there is nothing to open. Members do not have onremove.
+// If the panel is narrow, the address is cut first, then the value, and then the name
+function Variable({ sigState, node, level = 0, onremove }) {
+  const { id, name, where, value, path, line, format, formats = [], children } = node;
+  const isOpen = !!sigState.value.openVariables?.[id];
+  const onclick = children ? () => toggleVariable(sigState, id)
+    : isText(sigState, path) ? () => showLine(sigState, path, line)
+    : null;
+  return html`
+    <div
+      class="group flex items-center gap-1.5 h-[22px] px-2 hover:bg-hover ${onclick ? "cursor-pointer" : ""}"
+      title="${name}${where ? `, ${where}` : ""}${value ? `\n${value}` : ""}${path ? `\n${path}:${line}` : ""}"
+      onclick=${onclick}
+    >
+      <${Indent} level=${level} />
+      ${children ? html`<${Caret} isOpen=${isOpen} />` : html`<span class="flex-none w-3" />`}
+      <span class="min-w-0 truncate">${name}<//>
+      <span class="min-w-0 truncate text-faint" style="flex-shrink: 10000">${where}<//>
+      <span class="min-w-0 truncate ml-auto text-muted" style="flex-shrink: 100">${value}<//>
+      ${formats.length > 1
+        ? html`<${FormatSelect} ...${{ sigState, id, name, format, formats }} />`
+        : html`<span class="flex-none w-[4ch]" />`}
+      ${onremove
+        ? html`<${DeleteButton} label="Delete ${name}" onclick=${onremove} isAlwaysShown />`
+        : html`<span class="flex-none w-3" />`}
+    <//>
+    ${isOpen && children?.map((x) => html`<${Variable} sigState=${sigState} node=${x} level=${level + 1} />`)}
+  `;
+}
+
+// Parameters and local variables of the selected function, then variables added by the user
+function Variables({ sigState }) {
+  const { files, watches = [] } = sigState.value;
+  const { locals = [], globals } = sigDebug.value ?? {};
+  // Without the debugger, or while the firmware is running, there are no values
+  const find = (name) => globals &&
+    ([...locals, ...globals].find((x) => x.name === name) ?? { value: "no such variable" });
+  return html`<div class="flex-grow min-h-0 overflow-auto pb-2 font-mono text-xs">
+    ${listLocals(sigState.value).map((x) => html`<${Variable}
+      sigState=${sigState}
+      node=${x}
+      onremove=${() => deleteLocal(sigState, x.name)}
+    />`)}
+    ${watches.map((name) => html`<${Variable}
+      sigState=${sigState}
+      node=${{ ...find(name), name }}
+      onremove=${() => removeVariable(sigState, name)}
+    />`)}
+    ${Object.keys(files).length > 0 && html`<${AddField}
+      classes="pl-[26px] pr-2"
+      placeholder="add variable, e.g. s_ticks"
+      label="Variable name"
+      onadd=${(name) => addVariable(sigState, name)}
+    />`}
+  <//>`;
+}
 
 // A line of the peripheral tree. isOpen is not set if there is nothing to open
 const TreeRow = ({ level, isOpen, onclick, title, classes, value, children }) => html`<div
@@ -106,7 +187,9 @@ function Peripherals({ sigState }) {
 
 // Sections of the right panel, from top to bottom
 export function DebugPanel({ sigState }) {
-  const { stack = [], variables = [], crash } = sigDebug.value ?? {};
+  const { stack = [], frame, crash } = sigDebug.value ?? {};
+  const calls = stack.map((x) => (
+    { ...x, isSelected: x === frame, onselect: () => selectFrame(sigState, x) }));
   const section = (name, title, list, error) => (
     { name, title, size: 12, content: html`<${Rows} sigState=${sigState} list=${list} error=${error} />` });
   return html`<div class="flex-grow min-h-0 flex flex-col bg-panel">
@@ -121,8 +204,13 @@ export function DebugPanel({ sigState }) {
         size: 12,
         content: html`<${Peripherals} sigState=${sigState} />`,
       },
-      section("debugVariables", "Variables", variables),
-      section("debugStack", "Call stack", stack, crash && `Crashed: ${crash}`),
+      {
+        name: "debugVariables",
+        title: "Variables",
+        size: 12,
+        content: html`<${Variables} sigState=${sigState} />`,
+      },
+      section("debugStack", "Call stack", calls, crash && `Crashed: ${crash}`),
       section("debugBreakpoints", "Breakpoints", listBreakpoints(sigState.value)),
       {
         name: "debugAgent",

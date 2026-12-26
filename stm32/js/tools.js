@@ -77,13 +77,15 @@ async function captureLogs(sigState, fn) {
 
 // Return the state of the debugger as text
 function describeDebugger() {
-  const { status = "off", stack = [], variables = [], crash } = sigDebug.value ?? {};
+  const { status = "off", stack = [], frame, locals = [], globals = [], crash } = sigDebug.value ?? {};
   if (status !== "stopped") return `The debugger is ${status}`;
   return [
     `The program ${crash ? `has crashed: ${crash}` : "is stopped"}. Call stack:`,
     ...stack.map((x) => `${x.name ?? "?"} at ${formatPlace(x)}`),
+    `Parameters and local variables of ${frame?.name}:`,
+    ...locals.map((x) => `${x.name} = ${x.value}`),
     "Global and static variables:",
-    ...variables.map((x) => `${x.name} = ${x.value}`),
+    ...globals.map((x) => `${x.name} = ${x.value}`),
   ].join("\n");
 }
 

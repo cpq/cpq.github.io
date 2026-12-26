@@ -2,11 +2,28 @@
 
 import { signal } from "./bundle.js";
 import { mountCmsis } from "./cmsis.js";
+import { accessDb } from "./db.js";
 import { appendLog } from "./log.js";
 import { update } from "./util.js";
 
 // CMSIS and firmware, made by the build. Not a part of the project
 export const isGenerated = (path) => /^(cmsis_|firmware\.)/.test(path);
+
+// The firmware that was built last, kept in the browser for a page refresh: { buildId, files }
+const DB = { name: "stm32-firmware", version: 1, storeName: "firmware" };
+const DB_KEY = "last";
+
+// Return firmware files of the given build, or nothing if they are not kept
+export async function loadFirmware(buildId) {
+  if (!buildId) return {};
+  const saved = await accessDb(DB, "readonly", (store) => store.get(DB_KEY)).catch(() => null);
+  return saved?.buildId === buildId ? saved.files : {};
+}
+
+function saveFirmware(buildId, files) {
+  accessDb(DB, "readwrite", (store) => store.put({ buildId, files }, DB_KEY))
+    .catch((err) => console.error("Can't keep the firmware for a page refresh:", err));
+}
 
 let worker = null; // Build worker, started on the first request
 
@@ -27,7 +44,8 @@ function request(message, log = () => {}) {
   });
 }
 
-// Return debug info of the built firmware.elf: { lines, frames, variables }, see lines.js
+// Return debug info of the built firmware.elf: { lines, frames, functions, variables }, see
+// lines.js and dwarf.js
 export const getDebugInfo = (elf) => request({ elf });
 
 export const sigBuilding = signal(null); // Promise of the build in progress
@@ -57,7 +75,9 @@ async function build(sigState) {
     update(sigState, { files, isStale: false, noCmsis: false });
     const { files: built } = await request({ files }, log);
     if (!isSame()) return null;
-    update(sigState, { files: { ...sigState.value.files, ...built } });
+    const buildId = Date.now();
+    update(sigState, { files: { ...sigState.value.files, ...built }, buildId });
+    saveFirmware(buildId, Object.fromEntries(Object.entries(built).filter(([name]) => isGenerated(name))));
     for (const name in built) log(`${name}: ${built[name].length} bytes`);
     log("Build done");
     return built["firmware.bin"];

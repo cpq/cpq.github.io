@@ -1,6 +1,6 @@
-import { h, html, useSignal } from "./bundle.js";
+import { h, html } from "./bundle.js";
 import { CMSIS_DIRS, sigLoading } from "./cmsis.js";
-import { ButtonSet, Caret, Icon, Indent } from "./controls.js";
+import { AddField, ButtonSet, Caret, DeleteButton, Icon, Indent } from "./controls.js";
 import { sigDebug } from "./debug.js";
 import { MongooseButton } from "./mongoose.js";
 import { isReadonly } from "./project.js";
@@ -58,24 +58,6 @@ function remove(sigState, path) {
   });
 }
 
-// Shown when the mouse is over a file or a folder
-function DeleteButton({ path, sigState }) {
-  if (isReadonly(path) || sigDebug.value) return null;
-  const onclick = (ev) => {
-    ev.stopPropagation(); // Do not open the file
-    remove(sigState, path);
-  };
-  return html`<button
-    type="button"
-    class="flex-none text-muted hover:text-ink opacity-0 group-hover:opacity-100 focus:opacity-100"
-    title="Delete"
-    aria-label="Delete ${path}"
-    onclick=${onclick}
-  >
-    <${Icon} name="trash" css="width:0.8rem; height:0.8rem" />
-  <//>`;
-}
-
 // A line of the tree. Children go after the indent guides
 const Row = ({ level, path, isSelected, onclick, sigState, children }) => html`<div
   class="group flex items-center gap-1.5 h-[22px] px-2 cursor-pointer
@@ -86,32 +68,11 @@ const Row = ({ level, path, isSelected, onclick, sigState, children }) => html`<
 >
   <${Indent} level=${level} />
   ${children}
-  <${DeleteButton} path=${path} sigState=${sigState} />
+  ${!isReadonly(path) && !sigDebug.value && html`<${DeleteButton}
+    label="Delete ${path}"
+    onclick=${() => remove(sigState, path)}
+  />`}
 <//>`;
-
-function NewFile({ sigState }) {
-  const sigError = useSignal(null);
-  const onkeydown = (ev) => {
-    if (ev.key !== "Enter" && ev.key !== "Escape") return;
-    const path = ev.target.value.trim();
-    sigError.value = ev.key === "Enter" && path ? addFile(sigState, path) : null;
-    if (!sigError.value) ev.target.value = "";
-  };
-  return html`<div>
-    <label class="flex items-center gap-1.5 h-[22px] pl-[26px] pr-2 cursor-text focus-within:bg-selected">
-      <input
-        type="text"
-        class="flex-1 min-w-0 bg-transparent outline-none placeholder:text-faint"
-        placeholder="new file, e.g. a/b/foo.c"
-        aria-label="New file name"
-        spellcheck="false"
-        oninput=${() => (sigError.value = null)}
-        onkeydown=${onkeydown}
-      />
-    <//>
-    ${sigError.value && html`<div class="pl-[26px] text-xs text-red-400">${sigError.value}<//>`}
-  <//>`;
-}
 
 function File({ name, path, level, sigState }) {
   const isSelected = sigState.value.file === path && !sigState.value.snapshot;
@@ -174,7 +135,12 @@ function FileList({ sigState }) {
   return html` <div class="flex-grow overflow-auto pt-2 pb-10">
     ${!sigState.value.board && !files.length && h(BoardHint)}
     <${Tree} node=${tree} level=${0} base="" sigState=${sigState} />
-    ${files.length > 0 && !sigDebug.value && html`<${NewFile} sigState=${sigState} />`}
+    ${files.length > 0 && !sigDebug.value && html`<${AddField}
+      classes="pl-[26px] pr-2"
+      placeholder="new file, e.g. a/b/foo.c"
+      label="New file name"
+      onadd=${(path) => addFile(sigState, path)}
+    />`}
   <//>`;
 }
 

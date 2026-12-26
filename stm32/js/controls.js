@@ -31,6 +31,49 @@ export const Input = ({ classes, ...rest }) => html`<input type="text" ...${rest
   class="input block bg-field ring-1 ring-inset ring-edge outline outline-transparent text-ink placeholder:text-muted
     px-2 rounded h-6 disabled:text-muted ${classes}" />`;
 
+// A field at the end of a list, to add an item. classes: padding, same as of the items.
+// onadd(text) is called on Enter, it returns an error message if the text is wrong
+export function AddField({ classes, placeholder, label, onadd }) {
+  const sigError = useSignal(null);
+  const onkeydown = (ev) => {
+    if (ev.key !== "Enter" && ev.key !== "Escape") return;
+    const text = ev.target.value.trim();
+    sigError.value = ev.key === "Enter" && text ? onadd(text) : null;
+    if (!sigError.value) ev.target.value = "";
+  };
+  return html`<div>
+    <label class="flex items-center gap-1.5 h-[22px] ${classes} cursor-text focus-within:bg-selected">
+      <input
+        type="text"
+        class="flex-1 min-w-0 bg-transparent outline-none placeholder:text-faint"
+        placeholder=${placeholder}
+        aria-label=${label}
+        spellcheck="false"
+        oninput=${() => (sigError.value = null)}
+        onkeydown=${onkeydown}
+      />
+    <//>
+    ${sigError.value && html`<div class="${classes} text-xs text-red-400">${sigError.value}<//>`}
+  <//>`;
+}
+
+// Deletes an item of a list, which must have the "group" class. When the mouse is not over the item,
+// the button is hidden, or dimmed if isAlwaysShown is set
+export const DeleteButton = ({ label, onclick, isAlwaysShown }) => html`<button
+  type="button"
+  class="flex-none ${isAlwaysShown
+    ? "text-faint group-hover:text-ink"
+    : "text-muted hover:text-ink opacity-0 group-hover:opacity-100 focus:opacity-100"}"
+  title="Delete"
+  aria-label=${label}
+  onclick=${(ev) => {
+    ev.stopPropagation(); // It is not a click on the item
+    onclick();
+  }}
+>
+  <${Icon} name="trash" css="width:0.8rem; height:0.8rem" />
+<//>`;
+
 // Select arrow. The browser's own arrow sticks to the right edge and can't be moved
 const ARROW = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23cccccc' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E")`;
 
@@ -110,9 +153,13 @@ export function Button({ title, onclick, disabled, classes, icon, isRed, isBusy,
 };
 
 // Icon buttons without gaps between them. buttons: list of [title, icon, isEnabled, onclick,
-// isBusy]. align: see Tooltip
+// isBusy, key]. key: "B" means that Ctrl-Shift-B presses the button, see Toolbar(). align: see
+// Tooltip
 export const ButtonSet = ({ buttons, align }) => html`<div class="flex items-center">
-  ${buttons.map(([title, icon, isEnabled, onclick, isBusy], i) => html`<${Tooltip} text=${title} align=${align}>
+  ${buttons.map(([title, icon, isEnabled, onclick, isBusy, key], i) => html`<${Tooltip}
+    text=${key ? `${title} - Ctrl-Shift-${key}` : title}
+    align=${align}
+  >
     <${Button}
       icon=${icon}
       isRed=${icon === "stop"}
@@ -120,6 +167,7 @@ export const ButtonSet = ({ buttons, align }) => html`<div class="flex items-cen
       classes="focus-visible:z-10 ${i > 0 ? "rounded-l-none -ml-px" : ""}
         ${i < buttons.length - 1 ? "rounded-r-none" : ""}"
       aria-label=${title}
+      aria-keyshortcuts=${key && `Control+Shift+${key}`}
       disabled=${!isEnabled}
       onclick=${onclick}
     />

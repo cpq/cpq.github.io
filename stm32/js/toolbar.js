@@ -39,7 +39,12 @@ export async function loadFiles(sigState) {
   };
   try {
     const files = await generateProjectFiles(micro, board);
-    if (!sigState.value.isEdited) addFiles(files); // Do not overwrite user's changes
+    if (!sigState.value.isEdited) { // Do not overwrite user's changes
+      // After an update of this site, the built firmware can be from other files
+      const isChanged = Object.keys(files).some((path) => files[path] !== sigState.value.files[path]);
+      if (isSame() && isChanged) update(sigState, { isStale: true });
+      addFiles(files);
+    }
     if (!isSame() || !Object.keys(files).length) return; // MCU name is not complete yet
     if (isNew && !(sigState.value.file in sigState.value.files)) update(sigState, { file: "main.c" });
     addFiles(await mountCmsis(micro, log));
@@ -112,8 +117,9 @@ function DebugButtons({ sigState, canBuild }) {
   const onpause = () => pauseOrContinue(sigState);
   const buttons = [
     isStarted
-      ? ["Stop debugging", "stop", true, () => stopDebug(sigState)]
-      : [`Start debugging${canBuild ? "" : NEEDS_CLANG}`, "debug-start", canBuild, () => startDebug(sigState)],
+      ? ["Stop debugging", "stop", true, () => stopDebug(sigState), false, "D"]
+      : [`Start debugging${canBuild ? "" : NEEDS_CLANG}`, "debug-start", canBuild, () => startDebug(sigState),
+        false, "D"],
     isStopped ? ["Continue", "debug-start", true, onpause] : ["Pause", "pause", isStarted, onpause],
     ["Step over", "step-over", isStopped, () => step(sigState, false)],
     ["Step into", "step-into", isStopped, () => step(sigState, true)],
@@ -151,6 +157,23 @@ export function Toolbar({ sigState }) {
   const canBuild = usesClang(files.Makefile ?? "");
   const canFlash = isUpToDate || canBuild; // Flashing builds the project if needed
   const isDebugging = !!sigDebug.value; // Debugger uses the probe and the firmware
+  const box = useRef();
+
+  // Shortcuts press the buttons, so they work only when the buttons do
+  useEffect(() => {
+    const onkeydown = (ev) => {
+      if (!ev.ctrlKey || !ev.shiftKey || ev.altKey || ev.metaKey) return;
+      const key = ev.code?.replace("Key", ""); // ev.key is not Latin in some keyboard layouts
+      const button = box.current.querySelector(`[aria-keyshortcuts="Control+Shift+${key}"]`);
+      if (!button) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!ev.repeat) button.click();
+    };
+    // Capture the key before the editor, which has its own actions
+    document.addEventListener("keydown", onkeydown, true);
+    return () => document.removeEventListener("keydown", onkeydown, true);
+  }, []);
 
   const buildTitle = isUpToDate ? "Build firmware (up to date)"
     : canBuild ? "Build firmware"
@@ -160,11 +183,11 @@ export function Toolbar({ sigState }) {
     : "Build and flash firmware";
   const buttons = [
     [buildTitle, "hammer", canBuild && !isUpToDate && !isDebugging, () => buildProject(sigState),
-      !!sigBuilding.value],
-    [flashTitle, "lightning", canFlash && !isDebugging, () => flashProject(sigState), sigIsFlashing.value],
+      !!sigBuilding.value, "B"],
+    [flashTitle, "lightning", canFlash && !isDebugging, () => flashProject(sigState), sigIsFlashing.value, "F"],
   ];
 
-  return html` <div class="flex items-center pl-2 pr-4 py-1.5 border-b gap-4 bg-bar">
+  return html` <div ref=${box} class="flex items-center pl-2 pr-4 py-1.5 border-b gap-4 bg-bar">
     <${ProjectSettings} sigState=${sigState} />
     <div class="flex-grow flex items-center gap-8">
       <${Search} sigState=${sigState} />

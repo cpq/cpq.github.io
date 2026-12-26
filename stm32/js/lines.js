@@ -1,4 +1,4 @@
-// Debug info of the firmware: source line table, stack frame table and variables.
+// Debug info of the firmware: source line table and stack frame table. See also dwarf.js
 //
 // Line table tells which address belongs to which line. It is a list of
 // { addr, path, line, name, start }, sorted by address. Each entry covers addresses
@@ -6,7 +6,7 @@
 // Code without debug info, like the C library, has null path
 
 // "/./dir/file" -> "dir/file", as files are named in the project
-const cleanPath = (path) => path.split("/").filter((x) => x && x !== ".").join("/");
+export const cleanPath = (path) => path.split("/").filter((x) => x && x !== ".").join("/");
 
 // Make the line table from the output of "objdump -d -l"
 export function parseLines(text) {
@@ -34,6 +34,9 @@ export function parseLines(text) {
 
 // Return the entry of either table for the given address, or undefined
 export const findPlace = (table, addr) => table.findLast((x) => x.addr <= addr);
+
+// Return an item of a list of { start, end } that covers the given address, or undefined
+export const findRange = (list, addr) => list.find((x) => x.start <= addr && addr < x.end);
 
 // Return addresses where to stop at the given line. If the line has no code, take
 // the next one that has. Inlined code gives several addresses, one per function
@@ -67,17 +70,6 @@ export function parseFrames(text) {
     table.push({ addr: parseInt(row[1], 16), reg: +row[2], offset: +(row[3] ?? 0), saved });
   }
   return [...ends, ...table].sort((a, b) => a.addr - b.addr);
-}
-
-// Return global and static variables from the output of "nm -S -l": a list of
-// { name, addr, size, path, line }. path and line: where the variable is defined
-export function parseVariables(text) {
-  const matches = text.matchAll(/^([0-9a-f]+) ([0-9a-f]+) [bd] (\S+)\t(.+):(\d+)$/gim);
-  return [...matches]
-    .map(([, addr, size, name, path, line]) => ({
-      name, addr: parseInt(addr, 16), size: parseInt(size, 16), path: cleanPath(path), line: +line,
-    }))
-    .filter(({ size }) => size > 0); // Zero: made by the linker script
 }
 
 // Move line numbers after the text has been edited, in order to keep breakpoints

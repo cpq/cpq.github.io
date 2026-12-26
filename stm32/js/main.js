@@ -9,6 +9,7 @@ import { hexDump } from "./hex.js";
 import { Sidebar } from "./sidebar.js";
 import { Ace } from "./ace.js";
 import { BrowserWarning, canStart } from "./browser.js";
+import { loadFirmware } from "./build.js";
 import { Panels } from "./panel.js";
 import { DebugPanel } from "./debugpanel.js";
 import { getSelected } from "./history.js";
@@ -22,14 +23,15 @@ import { isReadonly } from "./project.js";
 import { openShared } from "./share.js";
 import { isCmsis, update } from "./util.js";
 
-// Return the state to keep in localStorage: without CMSIS, built binaries and the last
-// opened search result
+// Return the state to keep in localStorage: without CMSIS, binaries and the last opened
+// search result. buildId tells which firmware to load, see loadFirmware()
 function persistentState(state) {
   const files = {};
   for (const [name, text] of Object.entries(state.files)) {
     if (!isCmsis(name) && typeof text === "string") files[name] = text;
   }
-  return { ...state, files, logs: (state.logs ?? []).slice(-50), moveTo: null, snapshot: null };
+  const buildId = state.files["firmware.bin"] && state.buildId;
+  return { ...state, files, buildId, logs: (state.logs ?? []).slice(-50), moveTo: null, snapshot: null };
 }
 
 // One feature in the intro: a highlighted name and its description
@@ -184,8 +186,8 @@ function Console({sigState}) {
   <//>`;
 }
 
-// Load the state saved by persistentState()
-function loadState() {
+// Load the state saved by persistentState(), and the firmware
+async function loadState() {
   const state = JSON.parse(localStorage.getItem("stm32_state") || "{}");
   // Older versions stored logs as strings
   if (typeof state.logs?.[0] === "string") state.logs = addEntries([], state.logs);
@@ -197,11 +199,13 @@ function loadState() {
       .replaceAll("cmsis_core", "cmsis_arm")
       .replace(/cmsis_[fh]\d\b/g, "cmsis_stm32");
   }
+  Object.assign(state.files, await loadFirmware(state.buildId));
   return state;
 }
 
-function App() {
-  const sigState = useSignal(useMemo(loadState, []));
+// state: see loadState()
+function App({ state }) {
+  const sigState = useSignal(state);
 
   useSignalEffect(() => {
     localStorage.setItem("stm32_state", JSON.stringify(persistentState(sigState.value)));
@@ -236,4 +240,5 @@ function App() {
   <//>`;
 }
 
-window.onload = () => render(h(canStart ? App : BrowserWarning), document.body);
+window.onload = async () =>
+  render(canStart ? h(App, { state: await loadState() }) : h(BrowserWarning), document.body);

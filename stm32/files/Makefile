@@ -5,7 +5,7 @@ CLANG ?= /opt/homebrew/opt/llvm/bin/clang
 OBJCOPY ?= /opt/homebrew/opt/llvm/bin/llvm-objcopy
 
 CFLAGS  = -W -Wall -Wextra -Wundef -Wshadow -Wdouble-promotion
-CFLAGS += -g3 -Og -fno-inline  # Debug flags. Use -Os for production
+CFLAGS += -g3 -O0  # Debug flags. Use -Os for production
 CFLAGS += -Wformat-truncation -fno-common -Wconversion -Wno-sign-conversion
 CFLAGS += -ffunction-sections -fdata-sections
 CFLAGS += -I. -Icmsis_arm/CMSIS/Core/Include -Icmsis_stm32/Include
