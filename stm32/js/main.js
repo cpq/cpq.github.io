@@ -8,6 +8,7 @@ import { Button, Icon, Link, Tooltip } from "./controls.js";
 import { hexDump } from "./hex.js";
 import { Sidebar } from "./sidebar.js";
 import { Ace } from "./ace.js";
+import { BrowserWarning, canStart } from "./browser.js";
 import { Panels } from "./panel.js";
 import { DebugPanel } from "./debugpanel.js";
 import { getSelected } from "./history.js";
@@ -226,6 +227,7 @@ function App() {
   return html` <div
     class="h-full flex flex-col bg-editor text-ink text-sm"
   >
+    <${BrowserWarning} />
     <${Toolbar} sigState=${sigState} />
     <${Panels} sigState=${sigState} side="left" panels=${[
       { content: right },
@@ -234,4 +236,4 @@ function App() {
   <//>`;
 }
 
-window.onload = () => render(h(App), document.body);
+window.onload = () => render(h(canStart ? App : BrowserWarning), document.body);
