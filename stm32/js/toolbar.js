@@ -1,4 +1,4 @@
-import { html, useEffect, useRef } from "./bundle.js";
+import { html, useEffect, useRef, useSignal } from "./bundle.js";
 import { Button, ButtonSet, Icon, Link, Select } from "./controls.js";
 import { flashFirmware, sigIsFlashing } from "./flash.js";
 import { buildProject, isBuilt, showError, sigBuilding } from "./build.js";
@@ -10,6 +10,7 @@ import { AutoComplete } from "./autocompl.js";
 import { appendLog } from "./log.js";
 import { Search } from "./search.js";
 import { getPortOptions } from "./serial.js";
+import { shareProject } from "./share.js";
 import { update } from "./util.js";
 
 const MCU_LIST = getMicroList();
@@ -24,38 +25,39 @@ export function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
+// Load project files, unless the user has changed them. Then load CMSIS folders, which take
+// longer to download
+export async function loadFiles(sigState) {
+  const { micro, board } = sigState.value;
+  if (!micro) return;
+  const isSame = () => sigState.value.micro === micro && sigState.value.board === board;
+  const log = (line) => appendLog(sigState, line);
+  const addFiles = (files) => {
+    if (isSame()) update(sigState, { files: { ...sigState.value.files, ...files } });
+  };
+  try {
+    const files = await generateProjectFiles(micro, board);
+    if (!sigState.value.isEdited) addFiles(files); // Do not overwrite user's changes
+    if (!isSame() || !Object.keys(files).length) return; // MCU name is not complete yet
+    addFiles(await mountCmsis(micro, log));
+  } catch (err) {
+    if (isSame()) log(`Failed to load files: ${err.message}`);
+  }
+}
+
 // Board and MCU selectors. Changing either one regenerates project files
 function ProjectSettings({ sigState }) {
   const { micro, board, files } = sigState.value;
   const isDebugging = !!sigDebug.value;
   const box = useRef();
 
-  // Load project files, then CMSIS folders, which take longer to download
-  async function loadFiles() {
-    const { micro, board } = sigState.value;
-    if (!micro) return;
-    const isSame = () => sigState.value.micro === micro && sigState.value.board === board;
-    const log = (line) => appendLog(sigState, line);
-    const addFiles = (files) => {
-      if (isSame()) update(sigState, { files: { ...sigState.value.files, ...files } });
-    };
-    try {
-      const files = await generateProjectFiles(micro, board);
-      if (!sigState.value.isEdited) addFiles(files); // Do not overwrite user's changes
-      if (!isSame() || !Object.keys(files).length) return; // MCU name is not complete yet
-      addFiles(await mountCmsis(micro, log));
-    } catch (err) {
-      if (isSame()) log(`Failed to load files: ${err.message}`);
-    }
-  }
-
   useEffect(() => {
-    if (!sigState.value.noCmsis) loadFiles();
+    if (!sigState.value.noCmsis) loadFiles(sigState);
   }, []);
 
   const select = (board, micro) => {
     update(sigState, { board, micro, files: {}, openDirs: {}, isEdited: false, noCmsis: false });
-    loadFiles();
+    loadFiles(sigState);
   };
   const focusMcu = () => {
     const input = box.current.querySelector("input");
@@ -123,14 +125,37 @@ export function flashProject(sigState) {
     .catch((err) => showError(sigState, `Flash failed: ${err.message}`));
 }
 
-// Menu with links. It opens when the mouse is over the button, or on keyboard focus
-const MoreMenu = () => html`<div class="relative group">
+// Copies a link with the project in it. See share.js
+function ShareButton({ sigState }) {
+  const sigIsCopied = useSignal(false);
+  const onclick = async () => {
+    if (!await shareProject(sigState)) return;
+    sigIsCopied.value = true;
+    setTimeout(() => (sigIsCopied.value = false), 2000);
+  };
+  return html`<button
+    type="button"
+    class="w-full flex items-center gap-2 px-3 py-1 whitespace-nowrap enabled:hover:bg-hover disabled:text-muted"
+    title="Copy a link that opens this project"
+    disabled=${!Object.keys(sigState.value.files).length}
+    onclick=${onclick}
+  ><${Icon} name=${sigIsCopied.value ? "check" : "share"} />
+    <span class="relative">
+      <span class=${sigIsCopied.value ? "invisible" : "" /* It keeps the width */}>Share this project<//>
+      ${sigIsCopied.value && html`<span class="absolute left-0 top-0">Link copied<//>`}
+    <//>
+  <//>`;
+}
+
+// It opens when the mouse is over the button, or on keyboard focus
+const MoreMenu = ({ sigState }) => html`<div class="relative group">
   <${Button} icon="more" aria-label="More" />
   <div
     class="absolute right-0 top-full pt-1 z-[100] invisible
       group-hover:visible group-has-[:focus-visible]:visible"
   >
     <div class="py-1 rounded-sm bg-panel ring-1 ring-edge shadow-lg">
+      <${ShareButton} sigState=${sigState} />
       <${Link}
         href="https://github.com/cpq/cpq.github.io/discussions"
         classes="flex items-center gap-2 px-3 py-1 whitespace-nowrap hover:bg-hover"
@@ -166,7 +191,7 @@ export function Toolbar({ sigState }) {
       <${ButtonSet} buttons=${buttons} />
       <${DebugButtons} sigState=${sigState} canBuild=${canBuild} />
     <//>
-    <${MoreMenu} />
+    <${MoreMenu} sigState=${sigState} />
     <div class="flex items-center gap-2 pl-4">
       <span class="text-muted text-right leading-[14px]">
         Developed by <${Link} href="https://mongoose.ws">mongoose.ws<//>

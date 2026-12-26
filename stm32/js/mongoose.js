@@ -136,6 +136,14 @@ async function load(name) {
   return res.text();
 }
 
+export const MONGOOSE_FILES = ["mongoose/mongoose.c", "mongoose/mongoose.h"];
+
+// Return { path: text } of MONGOOSE_FILES
+export async function loadMongoose() {
+  const texts = await Promise.all(["mongoose.c", "mongoose.h"].map(load));
+  return Object.fromEntries(MONGOOSE_FILES.map((path, i) => [path, texts[i]]));
+}
+
 const hasMongoose = (files) => Object.keys(files).some((x) => x.startsWith("mongoose/"));
 
 // Add Mongoose files to the project, and start a web server in main.c. If something
@@ -143,7 +151,7 @@ const hasMongoose = (files) => Object.keys(files).some((x) => x.startsWith("mong
 async function addMongoose(sigState) {
   const { micro, board } = sigState.value;
   try {
-    const [source, header] = await Promise.all(["mongoose.c", "mongoose.h"].map(load));
+    const library = await loadMongoose();
     // Things can change during the download
     const { files, breakpoints = {}, openDirs, ...state } = sigState.value;
     if (state.micro !== micro || state.board !== board || hasMongoose(files) || sigDebug.value) return;
@@ -153,8 +161,7 @@ async function addMongoose(sigState) {
         ...files,
         "main.c": main,
         Makefile: patchMakefile(files.Makefile),
-        "mongoose/mongoose.c": source,
-        "mongoose/mongoose.h": header,
+        ...library,
         "mongoose/mongoose_config.h": makeConfig(DRIVERS[getMicro(micro).series]),
       },
       breakpoints: { ...breakpoints, "main.c": lines },

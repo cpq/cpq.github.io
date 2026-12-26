@@ -11,6 +11,7 @@ export const ICONS = {
   'download': '<path d="M9 22 C0 23 1 12 9 13 6 2 23 2 22 10 32 7 32 23 23 22 M11 26 L16 30 21 26 M16 16 L16 30" />',
   'hammer': '<path d="M6 4 L20 4 C25 4 28 7 29 12 L20 12 6 12 Z M11 12 L11 29 17 29 17 12" />',
   'lightning': '<path d="M18 13 L26 2 8 13 14 19 6 30 24 19 Z" />',
+  'share': '<path d="M12 14 L22 8 M12 18 L22 24" /><circle cx="8" cy="16" r="4" /><circle cx="26" cy="6" r="4" /><circle cx="26" cy="26" r="4" />',
   'message': '<path d="M2 4 L30 4 30 22 16 22 8 29 8 22 2 22 Z" />',
   'more': '<circle cx="16" cy="6" r="2" fill="currentColor" /> <circle cx="16" cy="16" r="2" fill="currentColor" /> <circle cx="16" cy="26" r="2" fill="currentColor" />',
   'network': '<path d="M11 3 L21 3 21 11 11 11 Z M2 21 L12 21 12 29 2 29 Z M20 21 L30 21 30 29 20 29 Z M16 11 L16 16 M7 21 L7 16 25 16 25 21" />',

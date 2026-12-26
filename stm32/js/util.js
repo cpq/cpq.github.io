@@ -11,6 +11,21 @@ export const isCmsis = (path) => path.startsWith("cmsis_");
 // Change some fields of the IDE state
 export const update = (sigState, changes) => (sigState.value = { ...sigState.value, ...changes });
 
+// Size of all project files. The browser stores about 5 MB for the whole site
+export const MAX_PROJECT_SIZE = 3 * 1024 * 1024;
+
+export const isGoodPath = (path) => !path.split("/").some((x) => ["", ".", ".."].includes(x));
+
+// Replace all files with the ones from outside: from a .zip file, or from a link.
+// noCmsis: do not load CMSIS folders on page refresh, until the next build
+export const replaceProject = (sigState, { board, micro, files, noCmsis }) => update(sigState, {
+  board, micro, files, noCmsis,
+  openDirs: {}, breakpoints: {}, moveTo: null,
+  file: "main.c" in files ? "main.c" : "",
+  isEdited: true, // Do not replace files with the generated ones
+  isStale: true,
+});
+
 // Open a file, and highlight the line at the given offset for a moment
 export const showText = (sigState, path, offset) =>
   update(sigState, { file: path, moveTo: { path, offset } });

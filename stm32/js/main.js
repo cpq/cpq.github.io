@@ -15,6 +15,7 @@ import { shiftLines } from "./lines.js";
 import { getWords } from "./complete.js";
 import { ConnectButton } from "./serial.js";
 import { addEntries } from "./log.js";
+import { openShared } from "./share.js";
 import { isCmsis, update } from "./util.js";
 
 // Return the state to keep in localStorage: without CMSIS, built binaries and the last
@@ -165,6 +166,10 @@ function App() {
 
   useEffect(() => {
     resumeDebug(sigState);
+    const onhash = () => openShared(sigState); // A link is opened in this tab
+    onhash();
+    window.addEventListener("hashchange", onhash);
+    return () => window.removeEventListener("hashchange", onhash);
   }, []);
 
   const middle = html`<${Panels} sigState=${sigState} panels=${[

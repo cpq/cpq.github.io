@@ -4,9 +4,7 @@ import { isGenerated, showError } from "./build.js";
 import { appendLog } from "./log.js";
 import { Boards, getMicroList } from "./micro.js";
 import { download } from "./toolbar.js";
-import { isCmsis, update } from "./util.js";
-
-const MAX_SIZE = 3 * 1024 * 1024; // The browser stores about 5 MB for the whole site
+import { isCmsis, isGoodPath, MAX_PROJECT_SIZE, replaceProject } from "./util.js";
 
 // CMSIS folders are left out, the Makefile downloads them
 export function downloadZip(sigState) {
@@ -40,14 +38,13 @@ async function readZip(blob) {
   if (root && entries.every(([path]) => path.startsWith(root))) {
     entries = entries.map(([path, x]) => [path.slice(root.length), x]);
   }
-  const isGood = (path) => !path.split("/").some((x) => ["", ".", ".."].includes(x));
-  entries = entries.filter(([path]) => isGood(path) && !isGenerated(path));
+  entries = entries.filter(([path]) => isGoodPath(path) && !isGenerated(path));
   const files = {};
   let size = 0;
   for (const [path, x] of entries) {
     const bytes = await x.async("uint8array");
     size += bytes.length;
-    if (size > MAX_SIZE) throw new Error("the project is larger than 3 MB");
+    if (size > MAX_PROJECT_SIZE) throw new Error("the project is larger than 3 MB");
     files[path] = decode(bytes);
   }
   if (!entries.length) throw new Error("no project files in it");
@@ -74,14 +71,7 @@ async function loadZip(sigState, blob) {
     const files = await readZip(blob);
     const { board, micro } = findMicro(sigState.value, files.Makefile);
     if (sigState.value.isEdited && !confirm(`Replace all files with ${blob.name}? This can't be undone`)) return;
-    update(sigState, {
-      board, micro, files,
-      openDirs: {}, breakpoints: {}, moveTo: null,
-      file: "main.c" in files ? "main.c" : "",
-      isEdited: true, // Do not replace files with the generated ones
-      isStale: true,
-      noCmsis: true, // Do not load CMSIS folders on page refresh, until the next build
-    });
+    replaceProject(sigState, { board, micro, files, noCmsis: true });
     appendLog(sigState, `Loaded ${Object.keys(files).length} files from ${blob.name}, MCU: ${micro}`);
   } catch (err) {
     showError(sigState, `Upload error: ${err.message}`);
