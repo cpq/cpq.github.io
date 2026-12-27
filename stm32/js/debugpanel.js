@@ -1,16 +1,16 @@
-// Right panel: history, peripherals, debugger and AI agent
+// Right panel: history, pins, peripherals, debugger and AI agent
 
 import { AgentPanel, AgentTitle } from "./agentpanel.js";
 import { html } from "./bundle.js";
-import { AddField, Caret, DeleteButton, Indent, Link } from "./controls.js";
+import { AddField, Caret, DeleteButton, Indent, Select } from "./controls.js";
 import {
   addVariable, deleteLocal, listBreakpoints, listLocals, removeVariable, selectFrame, setFormat, sigDebug,
   togglePeripheral, toggleVariable,
 } from "./debug.js";
 import { HistoryPanel, HistoryTitle } from "./history.js";
-import { getMicro } from "./micro.js";
 import { Panels } from "./panel.js";
 import { formatBits, formatField, getPeripherals } from "./periph.js";
+import { Pins, PinsTitle } from "./pins.js";
 import { formatPlace, hex, showLine } from "./util.js";
 
 const isText = (sigState, path) => typeof sigState.value.files[path] === "string";
@@ -44,17 +44,17 @@ const Rows = ({ sigState, list, error }) => html`<div class="flex-grow min-h-0 o
   ${list.map((x) => html`<${Row} sigState=${sigState} ...${x} />`)}
 <//>`;
 
-// Selector of the format of a variable, looks like a plain text
-const FormatSelect = ({ sigState, id, name, format, formats }) => html`<select
-  class="flex-none w-[4ch] appearance-none bg-transparent outline-none cursor-pointer text-faint
-    group-hover:text-ink"
+// Selector of the format of a variable
+const FormatSelect = ({ sigState, id, name, format, formats }) => html`<${Select}
+  classes="flex-none w-[52px]"
+  isSmall
   title="Format"
   aria-label="Format of ${name}"
+  options=${formats.map((x) => [x, x])}
+  value=${format}
   onclick=${(ev) => ev.stopPropagation() /* It is not a click on the variable */}
   onchange=${(ev) => setFormat(sigState, id, ev.target.value)}
->
-  ${formats.map((x) => html`<option class="bg-panel text-ink" value=${x} selected=${x === format}>${x}<//>`)}
-<//>`;
+/>`;
 
 // A variable with its value, and its members when open. node: see readVariables(). A click opens
 // it, or shows where it is defined if there is nothing to open. Members do not have onremove.
@@ -78,7 +78,7 @@ function Variable({ sigState, node, level = 0, onremove }) {
       <span class="min-w-0 truncate ml-auto text-muted" style="flex-shrink: 100">${value}<//>
       ${formats.length > 1
         ? html`<${FormatSelect} ...${{ sigState, id, name, format, formats }} />`
-        : html`<span class="flex-none w-[4ch]" />`}
+        : html`<span class="flex-none w-[52px]" />`}
       ${onremove
         ? html`<${DeleteButton} label="Delete ${name}" onclick=${onremove} isAlwaysShown />`
         : html`<span class="flex-none w-3" />`}
@@ -150,14 +150,6 @@ function Register({ sigState, path, name, addr, text, isUnsafe, fields }) {
   `;
 }
 
-// Link to the reference manual of the selected MCU, shown in the section title
-function ManualLink({ sigState }) {
-  const manual = getMicro(sigState.value.micro ?? "")?.manual;
-  return manual && html`<span class="font-normal normal-case text-muted">
-    manual: <${Link} href=${manual}>${manual.match(/rm\d+/)[0].toUpperCase()}<//>
-  <//>`;
-}
-
 function Peripherals({ sigState }) {
   return html`<div class="flex-grow min-h-0 overflow-auto pb-2">
     ${getPeripherals(sigState.value).map(({ name, addr, getRegisters }) => {
@@ -193,8 +185,14 @@ export function DebugPanel({ sigState }) {
         content: html`<${HistoryPanel} sigState=${sigState} />`,
       },
       {
+        name: "debugPins",
+        title: html`<${PinsTitle} />`,
+        size: 12,
+        content: html`<${Pins} sigState=${sigState} />`,
+      },
+      {
         name: "debugPeripherals",
-        title: html`Peripherals<${ManualLink} sigState=${sigState} />`,
+        title: "Peripherals",
         size: 12,
         content: html`<${Peripherals} sigState=${sigState} />`,
       },

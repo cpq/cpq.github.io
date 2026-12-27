@@ -92,7 +92,7 @@ async function build(sigState) {
     const files = { ...sigState.value.files, ...cmsis };
     for (const name in files) if (name.startsWith("firmware.")) delete files[name];
     // Changes made from now on are not in this build, they set isStale again
-    update(sigState, { files, isStale: false, noCmsis: false, messages: [] });
+    update(sigState, { files, isStale: false, messages: [] });
     let output = "";
     const onlog = (text) => {
       log(text);

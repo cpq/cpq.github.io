@@ -1,4 +1,5 @@
-// Saving and opening a project: used by snapshots, see history.js, and by links, see share.js
+// Saving and opening a project: used by snapshots, see history.js, by links, see share.js, and by
+// backups, see zip.js
 
 import { isGenerated } from "./build.js";
 import { sigDebug } from "./debug.js";
@@ -31,7 +32,7 @@ export async function openProject(sigState, { board, micro, files, hasMongoose }
   if (size > MAX_PROJECT_SIZE) throw new Error("the project is larger than 3 MB");
   if (sigDebug.value) throw new Error("stop debugging and try again");
   if (question && !confirm(question)) return false;
-  replaceProject(sigState, { board, micro, files: all, noCmsis: false });
+  replaceProject(sigState, { board, micro, files: all });
   loadFiles(sigState); // CMSIS folders
   return true;
 }

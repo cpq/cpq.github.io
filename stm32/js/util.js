@@ -17,10 +17,9 @@ export const MAX_PROJECT_SIZE = 3 * 1024 * 1024;
 
 export const isGoodPath = (path) => !path.split("/").some((x) => ["", ".", ".."].includes(x));
 
-// Replace all files with the ones from outside: from a .zip file, or from a link.
-// noCmsis: do not load CMSIS folders on page refresh, until the next build
-export const replaceProject = (sigState, { board, micro, files, noCmsis }) => update(sigState, {
-  board, micro, files, noCmsis,
+// Replace all files with the ones from outside: from a .zip file, or from a link
+export const replaceProject = (sigState, { board, micro, files }) => update(sigState, {
+  board, micro, files,
   openDirs: {}, breakpoints: {}, messages: [], moveTo: null,
   file: "main.c" in files ? "main.c" : "",
   isEdited: true, // Do not replace files with the generated ones
@@ -35,6 +34,20 @@ export const showText = (sigState, path, offset) =>
 export function showLine(sigState, path, line) {
   const before = sigState.value.files[path].split("\n").slice(0, line - 1);
   showText(sigState, path, before.reduce((sum, text) => sum + text.length + 1, 0));
+}
+
+// Change a file, and show the change in the editor. offset: where it is. lines: new breakpoints,
+// if they move
+export function setText(sigState, path, text, offset, lines) {
+  const { files, breakpoints = {} } = sigState.value;
+  update(sigState, {
+    files: { ...files, [path]: text },
+    breakpoints: { ...breakpoints, [path]: lines ?? breakpoints[path] ?? [] },
+    file: path,
+    moveTo: { path, offset },
+    isEdited: true,
+    isStale: true,
+  });
 }
 
 // Place in the source code, or the address if it is not known

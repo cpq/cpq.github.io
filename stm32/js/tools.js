@@ -8,7 +8,7 @@ import { isReadonly } from "./project.js";
 import { searchFiles } from "./search.js";
 import { addFile } from "./sidebar.js";
 import { flashProject } from "./toolbar.js";
-import { escapeRegExp, formatPlace, isCmsis, sleep, update } from "./util.js";
+import { escapeRegExp, formatPlace, isCmsis, setText, sleep } from "./util.js";
 
 const MAX_LINES = 400; // Of a file, in one call. Claude reads 50000 characters at once
 const MAX_ITEMS = 300; // File names, in one call
@@ -31,20 +31,6 @@ function makePattern(text) {
     return /^[ \t]/.test(x) ? "[ \\t]+" : escapeRegExp(x);
   });
   return new RegExp(parts.join(""), "g");
-}
-
-// Change a file, and show the change in the editor. offset: where it is. lines: new breakpoints,
-// if they move
-function setText(sigState, path, text, offset, lines) {
-  const { files, breakpoints = {} } = sigState.value;
-  update(sigState, {
-    files: { ...files, [path]: text },
-    breakpoints: { ...breakpoints, [path]: lines ?? breakpoints[path] ?? [] },
-    file: path,
-    moveTo: { path, offset },
-    isEdited: true,
-    isStale: true,
-  });
 }
 
 function checkEditable(path) {

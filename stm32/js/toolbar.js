@@ -1,11 +1,11 @@
 import { html, useEffect, useRef, useSignal } from "./bundle.js";
-import { ButtonSet, Link, Select } from "./controls.js";
+import { Button, ButtonSet, Link, Select } from "./controls.js";
 import { flashFirmware, sigIsFlashing } from "./flash.js";
 import { buildProject, isBuilt, showError, sigBuilding } from "./build.js";
 import { mountCmsis } from "./cmsis.js";
 import { pauseOrContinue, sigDebug, startDebug, step, stopDebug } from "./debug.js";
 import { usesClang } from "./make.js";
-import { Boards, generateProjectFiles, getMicroList } from "./micro.js";
+import { Boards, generateProjectFiles, getMicro, getMicroList } from "./micro.js";
 import { AutoComplete } from "./autocompl.js";
 import { appendLog } from "./log.js";
 import { Search } from "./search.js";
@@ -53,6 +53,35 @@ export async function loadFiles(sigState) {
   }
 }
 
+// Icon with a list of links to documents about the selected board and MCU. The list is open while the
+// mouse is over it. From the keyboard, Enter opens it, and it closes when it loses the focus.
+// There is no gap between the icon and the list, otherwise it would close on the way there
+function Docs({ sigState }) {
+  const { micro, board } = sigState.value;
+  const sigIsOpen = useSignal(false);
+  const docs = getMicro(micro ?? "", board)?.docs ?? [];
+  const open = () => { sigIsOpen.value = true; };
+  const close = () => { sigIsOpen.value = false; };
+  return html`<div
+    class="relative flex"
+    onmouseenter=${open}
+    onmouseleave=${close}
+    onfocusout=${(ev) => !ev.currentTarget.contains(ev.relatedTarget) && close()}
+    onkeydown=${(ev) => ev.key === "Escape" && close()}
+  >
+    <${Button} icon="book" aria-label="Documents" disabled=${!docs.length} onclick=${open} />
+    ${sigIsOpen.value && docs.length > 0 && html`<div class="absolute left-0 top-full pt-1 z-20">
+      <div class="py-1 rounded bg-panel ring-1 ring-edge shadow-md shadow-black/40">
+        ${docs.map(({ title, name, url }) => html`<${Link}
+          href=${url}
+          classes="flex items-center justify-between gap-4 px-3 py-1 whitespace-nowrap hover:bg-hover"
+          onclick=${close}
+        >${title} <span class="text-link">${name}<//><//>`)}
+      <//>
+    <//>`}
+  <//>`;
+}
+
 // Board and MCU selectors. Changing either one regenerates project files
 function ProjectSettings({ sigState }) {
   const { micro, board, files } = sigState.value;
@@ -60,12 +89,12 @@ function ProjectSettings({ sigState }) {
   const box = useRef();
 
   useEffect(() => {
-    if (!sigState.value.noCmsis) loadFiles(sigState);
+    loadFiles(sigState);
   }, []);
 
   const select = (board, micro) => {
     const file = micro ? sigState.value.file : ""; // Show the intro when there is no project
-    update(sigState, { board, micro, file, files: {}, openDirs: {}, isEdited: false, noCmsis: false });
+    update(sigState, { board, micro, file, files: {}, openDirs: {}, isEdited: false });
     loadFiles(sigState);
   };
   const focusMcu = () => {
@@ -106,6 +135,7 @@ function ProjectSettings({ sigState }) {
       oninput=${(name) => select(board, name)}
       disabled=${board !== "custom" || isDebugging}
     />
+    <${Docs} sigState=${sigState} />
   <//>`;
 }
 

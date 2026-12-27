@@ -27,9 +27,9 @@ export const Caret = ({ isOpen }) => html`<${Icon}
   css="flex:none; width:12px; height:0.6rem; stroke-width:4px"
 />`;
 
-export const Input = ({ classes, ...rest }) => html`<input type="text" ...${rest}
+export const Input = ({ classes, height = "h-6", ...rest }) => html`<input type="text" ...${rest}
   class="input block bg-field ring-1 ring-inset ring-edge outline outline-transparent text-ink placeholder:text-muted
-    px-2 rounded h-6 disabled:text-muted ${classes}" />`;
+    px-2 rounded ${height} disabled:text-muted ${classes}" />`;
 
 // A field at the end of a list, to add an item. classes: padding, same as of the items.
 // onadd(text) is called on Enter, it returns an error message if the text is wrong
@@ -80,10 +80,12 @@ const ARROW = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'
 // An option with an empty value is a placeholder, shown in gray
 const optionColor = (value) => (value ? "text-ink" : "text-muted");
 
-export const Select = ({ classes, options, value, ...rest }) => html`<select ...${rest}
+// isSmall: for rows of a list, lower and with less space around the text and the arrow
+export const Select = ({ classes, isSmall, options, value, ...rest }) => html`<select ...${rest}
 class="select appearance-none bg-field ring-1 ring-inset ring-edge outline outline-transparent ${optionColor(value)}
-  pl-2 pr-7 rounded h-6 disabled:text-muted ${classes}"
-style=${`background-image:${ARROW}; background-repeat:no-repeat; background-position:right 8px center; background-size:12px`}>
+  ${isSmall ? "h-5 pl-1.5 pr-4" : "h-6 pl-2 pr-7"} rounded disabled:text-muted ${classes}"
+style=${`background-image:${ARROW}; background-repeat:no-repeat;
+  background-position:right ${isSmall ? 3 : 8}px center; background-size:12px`}>
   ${options.map(x => Array.isArray(x) ? h('option', { value: x[0], selected: x[0] == value, class: optionColor(x[0]) }, x[1]) : x)}
 <//>`;
 

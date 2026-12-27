@@ -1,5 +1,6 @@
 // Most of them are from https://github.com/danklammer/bytesize-icons
 export const ICONS = {
+  'book': '<path d="M16 7 C16 7 9 1 2 6 L2 28 C9 23 16 28 16 28 16 28 23 23 30 28 L30 6 C23 1 16 7 16 7 Z M16 7 L16 28" />',
   'camera': '<path d="M2 8 L9 8 12 4 20 4 23 8 30 8 30 26 2 26 Z" /><circle cx="16" cy="16" r="5" />',
   'check': '<path d="M2 18 L11 27 30 6" />',
   'chevron-bottom': '<path d="M30 12 L16 24 2 12" />',

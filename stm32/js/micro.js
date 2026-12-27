@@ -1,19 +1,34 @@
+// manual: file name of the user manual of the board, see DOCS_URL
 export const Boards = [
-  { name: "Nucleo-C5A3ZG", micro: "stm32c5a3zg", leds: "A5,G1,G2" },
-  { name: "Nucleo-F429ZI", micro: "stm32f429zi" },
-  { name: "Nucleo-F756ZG", micro: "stm32f756zg" },
-  { name: "Nucleo-G431KB", micro: "stm32g431kb", leds: "B8" },
-  { name: "Nucleo-H563ZI", micro: "stm32h563zi", leds: "B0,F4,G4" },
-  { name: "Nucleo-H5E5ZJ", micro: "stm32h5e5zj", leds: "A3,F0,E5" },
-  { name: "Nucleo-H723ZG", micro: "stm32h723zg", leds: "B0,E1,B14" },
-  { name: "Nucleo-H743ZI", micro: "stm32h743zi", leds: "B0,E1,B14" },
-  { name: "Nucleo-H755ZI-Q", micro: "stm32h755zi", leds: "B0,E1,B14" },
-  { name: "Nucleo-L432KC", micro: "stm32l432kc", leds: "B3", uart_pins: "A2,A15" },
-  { name: "Nucleo-N657X0-Q", micro: "stm32n657x0" },
+  { name: "Nucleo-C5A3ZG", micro: "stm32c5a3zg", leds: "A5,G1,G2",
+    manual: "um3616-stm32c5-nucleo144-board-mb2310-stmicroelectronics.pdf" },
+  { name: "Nucleo-F429ZI", micro: "stm32f429zi",
+    manual: "um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf" },
+  { name: "Nucleo-F756ZG", micro: "stm32f756zg",
+    manual: "um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf" },
+  { name: "Nucleo-G431KB", micro: "stm32g431kb", leds: "B8",
+    manual: "um2397-stm32g4-nucleo32-board-mb1430-stmicroelectronics.pdf" },
+  { name: "Nucleo-H563ZI", micro: "stm32h563zi", leds: "B0,F4,G4",
+    manual: "um3115-stm32h5-nucleo144-board-mb1404-stmicroelectronics.pdf" },
+  { name: "Nucleo-H5E5ZJ", micro: "stm32h5e5zj", leds: "A3,F0,E5",
+    manual: "um3601-stm32h5-nucleo144-board-mb2129-stmicroelectronics.pdf" },
+  { name: "Nucleo-H723ZG", micro: "stm32h723zg", leds: "B0,E1,B14",
+    manual: "um2407-stm32h7-nucleo144-boards-mb1364-stmicroelectronics.pdf" },
+  { name: "Nucleo-H743ZI", micro: "stm32h743zi", leds: "B0,E1,B14",
+    manual: "um2407-stm32h7-nucleo144-boards-mb1364-stmicroelectronics.pdf" },
+  { name: "Nucleo-H755ZI-Q", micro: "stm32h755zi", leds: "B0,E1,B14",
+    manual: "um2408-stm32h7-nucleo144-boards-mb1363-stmicroelectronics.pdf" },
+  { name: "Nucleo-L432KC", micro: "stm32l432kc", leds: "B3", uart_pins: "A2,A15",
+    manual: "um1956-stm32-nucleo32-boards-mb1180-stmicroelectronics.pdf" },
+  { name: "Nucleo-N657X0-Q", micro: "stm32n657x0",
+    manual: "um3417-stm32n6-nucleo144-board-mb1940-stmicroelectronics.pdf" },
 ];
 
-// Reference manuals describe registers. Micros has their file names, by MCU family
-const MANUALS_URL = "https://www.st.com/resource/en/reference_manual";
+// Documents of ST. User manuals describe boards, see Boards. Reference manuals describe registers.
+// Micros has their file names, by MCU family. Datasheets describe pins and their alternate functions.
+// They are named after the MCU. In Micros, datasheet is set for MCUs that have another one, it is
+// null if ST has none
+const DOCS_URL = "https://www.st.com/resource/en";
 
 // ram and flash of an MCU are either a size in KB, or a list of regions with lengths in KB.
 // Data, heap and stack go to the first RAM region. Others get a section in link.ld each,
@@ -141,9 +156,9 @@ const Micros = {
       { families: "65,67,77", models: "vi,zi,ii,bi,ni", ram: 512, flash: 2048, eth: "ram" },
       { families: "69", models: "ig,bg,ng", ram: 512, flash: 1024, eth: "ram" },
       { families: "69,79", models: "ii,bi,ni", ram: 512, flash: 2048, eth: "ram" },
-      { families: "69", models: "ag", ram: 512, flash: 1024 },
+      { families: "69", models: "ag", ram: 512, flash: 1024, datasheet: "stm32f769ai" },
       { families: "69,79", models: "ai", ram: 512, flash: 2048 },
-      { families: "68", models: "ai", ram: 512, flash: 2048, device: "stm32f769xx" },
+      { families: "68", models: "ai", ram: 512, flash: 2048, device: "stm32f769xx", datasheet: "stm32f769ai" },
       { families: "78", models: "ai", ram: 512, flash: 2048, device: "stm32f779xx" },
     ],
   },
@@ -222,12 +237,12 @@ const Micros = {
       { families: "91", models: "cg,kg,mg,rg,vg,zg", ram: 256, flash: 1024 },
       { families: "93", models: "ce,ke,me,re,ve,ze", ram: 256, flash: 512, eth: "ram" },
       { families: "93,a3", models: "cg,kg,mg,rg,vg,zg", ram: 256, flash: 1024, eth: "ram" },
-      { families: "j1", models: "c8,k8,r8", ram: 60, flash: 64 },
-      { families: "j1", models: "cb,kb,rb", ram: 60, flash: 128 },
-      { families: "j1,k1", models: "cc,kc,rc", ram: 60, flash: 256 },
-      { families: "p1", models: "cc,kc,mc,rc,vc,zc", ram: 128, flash: 256 },
-      { families: "p1", models: "ce,ke,me,re,ve,ze", ram: 128, flash: 512 },
-      { families: "p1,q1", models: "cg,kg,mg,rg,vg,zg", ram: 128, flash: 1024 },
+      { families: "j1", models: "c8,k8,r8", ram: 60, flash: 64, datasheet: null },
+      { families: "j1", models: "cb,kb,rb", ram: 60, flash: 128, datasheet: null },
+      { families: "j1,k1", models: "cc,kc,rc", ram: 60, flash: 256, datasheet: null },
+      { families: "p1", models: "cc,kc,mc,rc,vc,zc", ram: 128, flash: 256, datasheet: null },
+      { families: "p1", models: "ce,ke,me,re,ve,ze", ram: 128, flash: 512, datasheet: null },
+      { families: "p1,q1", models: "cg,kg,mg,rg,vg,zg", ram: 128, flash: 1024, datasheet: null },
     ],
   },
   g4: {
@@ -278,8 +293,8 @@ const Micros = {
       { families: "75", models: "rg,vg", ram: L47_RAM, flash: 1024 },
       { families: "76", models: "re,je,me,ve,qe,ze", ram: L47_RAM, flash: 512 },
       { families: "76", models: "rg,jg,mg,vg,qg,zg", ram: L47_RAM, flash: 1024 },
-      { families: "85", models: "jc", ram: L47_RAM, flash: 256 },
-      { families: "85", models: "je", ram: L47_RAM, flash: 512 },
+      { families: "85", models: "jc", ram: L47_RAM, flash: 256, datasheet: null },
+      { families: "85", models: "je", ram: L47_RAM, flash: 512, datasheet: null },
       { families: "86", models: "rg,jg,vg,qg,zg", ram: L47_RAM, flash: 1024 },
       { families: "96", models: "re,ve,qe,ze,ae", ram: L49_RAM, flash: 512 },
       { families: "96", models: "rg,vg,wg,qg,zg,ag", ram: L49_RAM, flash: 1024 },
@@ -347,18 +362,30 @@ const N6_FLASH_COMMANDS = `\
 # From the ExternalLoader directory of STM32CubeProgrammer
 LOADER ?= MX25UM51245G_STM32N6570-NUCLEO.stldr`;
 
-// Convert pin name to the C macro: "B14" -> "PIN('B', 14)"
-const pin = (name) => `PIN('${name[0]}', ${name.slice(1)})`;
+// Convert pin name to the C macro: "B14" -> "PIN('B', 14)". Leave names of macros alone
+export const makePin = (name) => name.replace(/^([A-Z])(\d+)$/, "PIN('$1', $2)");
 
 // Make macros for main.c: the serial port of the debug console, and the LEDs
 function makeDefinitions({ uart, uart_pins, leds }) {
   const [tx, rx] = uart_pins.split(",");
   return [
     `#define DEBUG_UART ${uart}`,
-    `#define UART_TX_PIN ${pin(tx)}`,
-    `#define UART_RX_PIN ${pin(rx)}`,
-    ...leds.split(",").map((led, i) => `#define LED${i + 1}_PIN ${pin(led)}`),
+    `#define UART_TX_PIN ${makePin(tx)}`,
+    `#define UART_RX_PIN ${makePin(rx)}`,
+    ...leds.split(",").map((led, i) => `#define LED${i + 1}_PIN ${makePin(led)}`),
   ].join("\n");
+}
+
+// Return C code that sets up a pin. func: "input", "output", "analog", or a signal with the number
+// of the alternate function, like "USART3_TX:7"
+export function makePinCall({ series }, pin, func) {
+  if (func === "input" || func === "output") return `  hal_gpio_${func}(${makePin(pin)});\n`;
+  const [signal, number] = func.split(":");
+  const mode = number ? "AF" : "ANALOG";
+  const [type, pull] = /I2C\d+_(SDA|SCL)$/.test(signal) ? ["OPEN_DRAIN", "UP"] : ["PUSH_PULL", "NONE"];
+  const speed = !/^ETH/.test(signal) ? "HIGH" : series === "n6" ? "VERY_HIGH" : "INSANE";
+  return `  hal_gpio_init(${makePin(pin)}, HAL_GPIO_MODE_${mode}, HAL_GPIO_OTYPE_${type},
+                HAL_GPIO_SPEED_${speed}, HAL_GPIO_PULL_${pull}, ${number ?? 0});${number ? `  // ${signal}` : ""}\n`;
 }
 
 // Return names of all supported MCUs
@@ -380,7 +407,13 @@ export function getMicro(name, board) {
   const c = (name.endsWith("q") && find(`${model}q`)) || find(model);
   if (!c) return null;
   const { eth, leds, uart, uart_pins } = { ...s, ...c, ...b };
+  const { datasheet = `stm32${series}${family}${model}` } = c;
   const manual = Object.entries(s.manuals).find(([families]) => has(families, family))?.[1];
+  const docs = [
+    ["Board manual", "user_manual", b.manual],
+    ["Reference manual", "reference_manual", manual],
+    ["Datasheet, pin functions", "datasheet", datasheet && `${datasheet}.pdf`],
+  ];
   return {
     name, series, family, model,
     device: c.device?.replace("?", model[0]) ?? `stm32${series}${family}xx`,
@@ -388,7 +421,11 @@ export function getMicro(name, board) {
     cpu_flags: s.cpu_flags,
     ram: getRegions(c.ram, "ram", 0x20000000),
     flash: getRegions(c.flash, "flash", 0x08000000),
-    manual: manual && `${MANUALS_URL}/${manual}`,
+    docs: docs.filter(([, , file]) => file).map(([title, folder, file]) => ({
+      title,
+      name: file.match(/^[ru]m\d+/)?.[0].toUpperCase() ?? file, // "RM0433", or "stm32h743zi.pdf"
+      url: `${DOCS_URL}/${folder}/${file}`,
+    })),
     eth, leds, uart, uart_pins,
   };
 }

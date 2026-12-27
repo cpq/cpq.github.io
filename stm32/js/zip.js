@@ -3,8 +3,10 @@
 import { isGenerated, showError } from "./build.js";
 import { appendLog } from "./log.js";
 import { Boards, getMicroList } from "./micro.js";
+import { MONGOOSE_FILES } from "./mongoose.js";
+import { openProject } from "./project.js";
 import { download } from "./toolbar.js";
-import { isCmsis, isGoodPath, MAX_PROJECT_SIZE, replaceProject } from "./util.js";
+import { isCmsis, isGoodPath, MAX_PROJECT_SIZE } from "./util.js";
 
 // CMSIS folders are left out, the Makefile downloads them
 export function downloadZip(sigState) {
@@ -64,15 +66,18 @@ function findMicro({ board, micro }, makefile) {
   throw new Error(chip ? `${chip} is not supported` : "no MCU name in the Makefile, select a board first");
 }
 
-// Replace all files with the ones from the .zip file. CMSIS folders go, too: the build
-// brings them back
+// Replace all files with the ones from the .zip file. If the Makefile needs the Mongoose library, and
+// it is not there, take it from this site. Zipped tutorials do not have it
 async function loadZip(sigState, blob) {
   try {
     const files = await readZip(blob);
     const { board, micro } = findMicro(sigState.value, files.Makefile);
-    if (sigState.value.isEdited && !confirm(`Replace all files with ${blob.name}? This can't be undone`)) return;
-    replaceProject(sigState, { board, micro, files, noCmsis: true });
+    const [library] = MONGOOSE_FILES;
+    const hasMongoose = !(library in files) && String(files.Makefile ?? "").includes(library);
+    const question = sigState.value.isEdited && `Replace all files with ${blob.name}? This can't be undone`;
+    if (!await openProject(sigState, { board, micro, files, hasMongoose }, question)) return;
     appendLog(sigState, `Loaded ${Object.keys(files).length} files from ${blob.name}, MCU: ${micro}`);
+    if (hasMongoose) appendLog(sigState, `${blob.name} has no ${library}, it uses the one from this site`);
   } catch (err) {
     showError(sigState, `Upload error: ${err.message}`);
   }
