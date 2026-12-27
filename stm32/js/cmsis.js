@@ -12,15 +12,11 @@ const CORE_VERSION = "5.9.0";
 // wanted: regular expression for the paths to unpack
 async function fetchRepo({ key, dir, url, wanted }, log) {
   const cached = await accessDb(DB, "readonly", (store) => store.get(key));
-  if (cached) {
-    log(`Using cached extracted ${dir}`);
-    return cached;
-  }
+  if (cached) return cached;
 
   log(`Downloading ${dir}`);
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Failed to fetch ${url}: ${res.status}`);
-  log(`Extracting ${dir}`);
   const zip = await JSZip.loadAsync(await res.arrayBuffer());
   const getName = (entry) => entry.name.replace(/^[^/]+\//, ""); // Everything is in one folder
   const entries = Object.values(zip.files).filter((x) => !x.dir && wanted.test(getName(x)));
@@ -29,7 +25,6 @@ async function fetchRepo({ key, dir, url, wanted }, log) {
   const files = Object.fromEntries(entries.map((x, i) => [`${dir}/${getName(x)}`, texts[i]]));
 
   await accessDb(DB, "readwrite", (store) => store.put(files, key));
-  log(`Cached ${entries.length} extracted files for ${dir}`);
   return files;
 }
 
@@ -69,11 +64,7 @@ export async function mountCmsis(micro, log) {
   sigLoading.value++;
   try {
     const mounted = {};
-    for (const repo of repos) {
-      const files = await loadRepo(repo, log);
-      Object.assign(mounted, files);
-      log(`Mounted ${Object.keys(files).length} files under ${repo.dir}/`);
-    }
+    for (const repo of repos) Object.assign(mounted, await loadRepo(repo, log));
     return mounted;
   } finally {
     sigLoading.value--;

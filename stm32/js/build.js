@@ -86,7 +86,6 @@ async function build(sigState) {
   const isSame = () => sigState.value.micro === micro && sigState.value.board === board;
 
   try {
-    log(`Preparing CMSIS for ${micro}`);
     const cmsis = await mountCmsis(micro, log);
     if (!isSame()) return null;
     const files = { ...sigState.value.files, ...cmsis };
