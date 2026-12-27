@@ -4,6 +4,7 @@ import { html } from "./bundle.js";
 import { showError } from "./build.js";
 import { Button, Tooltip } from "./controls.js";
 import { sigDebug } from "./debug.js";
+import { takeSnapshot } from "./history.js";
 import { shiftLines } from "./lines.js";
 import { appendLog } from "./log.js";
 import { getMicro } from "./micro.js";
@@ -156,11 +157,13 @@ async function addMongoose(sigState) {
     const { files, breakpoints = {}, openDirs, ...state } = sigState.value;
     if (state.micro !== micro || state.board !== board || hasMongoose(files) || sigDebug.value) return;
     const [main, lines] = patchMain(files["main.c"], breakpoints["main.c"] ?? []);
+    const makefile = patchMakefile(files.Makefile);
+    takeSnapshot(sigState); // To get back to the project without Mongoose
     update(sigState, {
       files: {
         ...files,
         "main.c": main,
-        Makefile: patchMakefile(files.Makefile),
+        Makefile: makefile,
         ...library,
         "mongoose/mongoose_config.h": makeConfig(DRIVERS[getMicro(micro).series]),
       },

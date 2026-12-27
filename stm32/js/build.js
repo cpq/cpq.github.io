@@ -58,7 +58,7 @@ function request(message, log = () => {}) {
 // Look for errors in one source file, without building the firmware. Return { output },
 // messages of the compiler. CMSIS files are large, send them only once
 export async function checkFile({ micro, files }, path, log) {
-  const cmsis = micro === cmsisMicro ? null : await mountCmsis(micro, () => {});
+  const cmsis = micro === cmsisMicro ? null : await mountCmsis(micro);
   if (cmsis) cmsisMicro = micro;
   const own = Object.fromEntries(Object.entries(files).filter(([name]) => !isGenerated(name)));
   return request({ check: path, files: own, cmsis }, log);
@@ -86,7 +86,7 @@ async function build(sigState) {
   const isSame = () => sigState.value.micro === micro && sigState.value.board === board;
 
   try {
-    const cmsis = await mountCmsis(micro, log);
+    const cmsis = await mountCmsis(micro);
     if (!isSame()) return null;
     const files = { ...sigState.value.files, ...cmsis };
     for (const name in files) if (name.startsWith("firmware.")) delete files[name];

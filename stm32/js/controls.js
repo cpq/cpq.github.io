@@ -155,13 +155,10 @@ export function Button({ title, onclick, disabled, classes, icon, isRed, isBusy,
 };
 
 // Icon buttons without gaps between them. buttons: list of [title, icon, isEnabled, onclick,
-// isBusy, key]. key: "B" means that Ctrl-Shift-B presses the button, see Toolbar(). align: see
-// Tooltip. Borders of neighbours overlap, enabled buttons are drawn over disabled ones
+// isBusy]. align: see Tooltip. Borders of neighbours overlap, enabled buttons are drawn over
+// disabled ones
 export const ButtonSet = ({ buttons, align }) => html`<div class="flex items-center">
-  ${buttons.map(([title, icon, isEnabled, onclick, isBusy, key], i) => html`<${Tooltip}
-    text=${key ? `${title} - Ctrl-Shift-${key}` : title}
-    align=${align}
-  >
+  ${buttons.map(([title, icon, isEnabled, onclick, isBusy], i) => html`<${Tooltip} text=${title} align=${align}>
     <${Button}
       icon=${icon}
       isRed=${icon === "stop"}
@@ -169,7 +166,6 @@ export const ButtonSet = ({ buttons, align }) => html`<div class="flex items-cen
       classes="enabled:z-[1] focus-visible:z-10 ${i > 0 ? "rounded-l-none -ml-px" : ""}
         ${i < buttons.length - 1 ? "rounded-r-none" : ""}"
       aria-label=${title}
-      aria-keyshortcuts=${key && `Control+Shift+${key}`}
       disabled=${!isEnabled}
       onclick=${onclick}
     />

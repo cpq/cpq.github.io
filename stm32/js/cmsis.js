@@ -10,11 +10,10 @@ const CORE_VERSION = "5.9.0";
 
 // Return files of an archive. key: its name in the cache. dir: folder for the files.
 // wanted: regular expression for the paths to unpack
-async function fetchRepo({ key, dir, url, wanted }, log) {
+async function fetchRepo({ key, dir, url, wanted }) {
   const cached = await accessDb(DB, "readonly", (store) => store.get(key));
   if (cached) return cached;
 
-  log(`Downloading ${dir}`);
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Failed to fetch ${url}: ${res.status}`);
   const zip = await JSZip.loadAsync(await res.arrayBuffer());
@@ -31,8 +30,8 @@ async function fetchRepo({ key, dir, url, wanted }, log) {
 const loading = {}; // Results of fetchRepo(), by the key
 
 // Like fetchRepo(), but several callers share one download
-function loadRepo(repo, log) {
-  loading[repo.key] ??= fetchRepo(repo, log).catch((err) => {
+function loadRepo(repo) {
+  loading[repo.key] ??= fetchRepo(repo).catch((err) => {
     delete loading[repo.key]; // Try again next time
     throw err;
   });
@@ -43,7 +42,7 @@ export const CMSIS_DIRS = ["cmsis_arm", "cmsis_stm32"]; // Made by mountCmsis()
 export const sigLoading = signal(0); // Number of mountCmsis() calls in progress
 
 // Return CMSIS files for the given MCU: { path: text }
-export async function mountCmsis(micro, log) {
+export async function mountCmsis(micro) {
   const m = getMicro(micro);
   if (!m) throw new Error(`Unsupported MCU: ${micro || "(none)"}`);
   const device = `cmsis_device_${m.series}`, version = m.cmsis_repo_version;
@@ -64,7 +63,7 @@ export async function mountCmsis(micro, log) {
   sigLoading.value++;
   try {
     const mounted = {};
-    for (const repo of repos) Object.assign(mounted, await loadRepo(repo, log));
+    for (const repo of repos) Object.assign(mounted, await loadRepo(repo));
     return mounted;
   } finally {
     sigLoading.value--;

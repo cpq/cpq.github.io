@@ -1,6 +1,6 @@
-// History section of the right panel: snapshots of the project, kept in the browser. Only the
-// user takes them. A snapshot is { id, time, board, micro, files, hasMongoose }, for the last
-// four see packProject()
+// History section of the right panel: snapshots of the project, kept in the browser. The user
+// takes them, and adding Mongoose takes one, see mongoose.js. A snapshot is { id, time, board,
+// micro, files, hasMongoose }, for the last four see packProject()
 
 import { html, signal } from "./bundle.js";
 import { Button, ButtonSet, Tooltip } from "./controls.js";
