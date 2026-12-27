@@ -1,7 +1,8 @@
-// Right panel: history, pins, peripherals, debugger and AI agent
+// Right panel: history, clocks, pins, peripherals, debugger and AI agent
 
 import { AgentPanel, AgentTitle } from "./agentpanel.js";
 import { html } from "./bundle.js";
+import { Clocks } from "./clocks.js";
 import { AddField, Caret, DeleteButton, Indent, Select } from "./controls.js";
 import {
   addVariable, deleteLocal, listBreakpoints, listLocals, removeVariable, selectFrame, setFormat, sigDebug,
@@ -183,6 +184,12 @@ export function DebugPanel({ sigState }) {
       {
         title: html`<${HistoryTitle} sigState=${sigState} />`,
         content: html`<${HistoryPanel} sigState=${sigState} />`,
+      },
+      {
+        name: "debugClocks",
+        title: "Clocks",
+        size: 9, // There is one line
+        content: html`<${Clocks} sigState=${sigState} />`,
       },
       {
         name: "debugPins",

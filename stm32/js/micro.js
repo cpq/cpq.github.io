@@ -78,8 +78,17 @@ const L49_RAM = [
 const N6_FLASH = [{ name: "code", origin: 0x34180400, length: 255 }];
 const N6_RAM = [{ name: "ram", origin: 0x34000000, length: 1536 }];
 
+// clocks: CPU speed and frequency inside of the PLL (vco) that hal.h sets, in MHz, by MCU family.
+// They are the maximum for that hal.h, and go in the same order as in it. See clocks.js
+
 const Micros = {
   f4: {
+    clocks: {
+      "27,29,37,39,46,69,79": { speed: 180, vco: 360 },
+      "05,07,15,17": { speed: 168, vco: 336 },
+      "10,11,12,13,23": { speed: 100, vco: 400 },
+      "01": { speed: 84, vco: 336 },
+    },
     cmsis_repo_version: "v2.6.11",
     cpu_flags: "-mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16 --target=thumbv7em-none-eabihf",
     uart: "USART3",
@@ -130,6 +139,7 @@ const Micros = {
     ],
   },
   f7: {
+    clocks: { "22,23,30,32,33,45,46,50,56,65,67,68,69,77,78,79": { speed: 216, vco: 432 } },
     cmsis_repo_version: "v1.2.10",
     cpu_flags: "-mcpu=cortex-m7 -mfloat-abi=hard -mfpu=fpv5-sp-d16 --target=thumbv7em-none-eabihf",
     uart: "USART3",
@@ -163,6 +173,11 @@ const Micros = {
     ],
   },
   h7: {
+    clocks: {
+      "a3,b0,b3": { speed: 280, vco: 560 },
+      "42,43,45,47,50,53,55,57": { speed: 400, vco: 800 },
+      "23,25,30,33,35": { speed: 450, vco: 450 },
+    },
     cmsis_repo_version: "v1.10.6",
     cpu_flags: "-mcpu=cortex-m7 -mthumb -mfloat-abi=hard -mfpu=fpv5-d16 --target=thumbv7em-none-eabihf",
     uart: "USART3",
@@ -203,6 +218,7 @@ const Micros = {
     ],
   },
   h5: {
+    clocks: { "63,e5": { speed: 250, vco: 500 } },
     cmsis_repo_version: "v1.6.0",
     cpu_flags: "-mcpu=cortex-m33 -mthumb -mfloat-abi=hard -mfpu=fpv5-sp-d16 --target=thumbv8m.main-none-eabihf",
     uart: "USART3",
@@ -220,6 +236,7 @@ const Micros = {
     ],
   },
   c5: {
+    clocks: { "31,32,42,51,52,62,91,93,a3": { speed: 144 }, "j1,k1,p1,q1": { speed: 192 } },
     cmsis_repo_version: "2.2.0",
     cpu_flags: "-mcpu=cortex-m33 -mthumb -mfloat-abi=hard -mfpu=fpv5-sp-d16 --target=thumbv8m.main-none-eabihf",
     uart: "USART2",
@@ -246,6 +263,7 @@ const Micros = {
     ],
   },
   g4: {
+    clocks: { "31,41,91,a1,73,83,74,84": { speed: 170, vco: 340 } },
     cmsis_repo_version: "v1.2.5",
     cpu_flags: "-mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16 --target=thumbv7em-none-eabihf",
     uart: "USART2",
@@ -266,6 +284,7 @@ const Micros = {
     ],
   },
   l4: {
+    clocks: { "12,22,31,32,33,42,43,51,52,62,71,75,76,85,86,96,a6": { speed: 80, vco: 160 } },
     cmsis_repo_version: "v1.7.5",
     cpu_flags: "-mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16 --target=thumbv7em-none-eabihf",
     uart: "USART2",
@@ -302,6 +321,7 @@ const Micros = {
     ],
   },
   n6: {
+    clocks: { "45,47,55,57": { speed: 600 } },
     cmsis_repo_version: "v1.3.0",
     // The firmware runs in the secure mode, -mcmse selects secure register addresses
     cpu_flags: "-mcpu=cortex-m55+nomve -mthumb -mcmse -mfloat-abi=hard -mfpu=fpv5-d16 --target=thumbv8.1m.main-none-eabihf",
@@ -409,6 +429,7 @@ export function getMicro(name, board) {
   const { eth, leds, uart, uart_pins } = { ...s, ...c, ...b };
   const { datasheet = `stm32${series}${family}${model}` } = c;
   const manual = Object.entries(s.manuals).find(([families]) => has(families, family))?.[1];
+  const clocks = Object.entries(s.clocks).map(([families, x], index) => ({ ...x, families, index }));
   const docs = [
     ["Board manual", "user_manual", b.manual],
     ["Reference manual", "reference_manual", manual],
@@ -426,6 +447,7 @@ export function getMicro(name, board) {
       name: file.match(/^[ru]m\d+/)?.[0].toUpperCase() ?? file, // "RM0433", or "stm32h743zi.pdf"
       url: `${DOCS_URL}/${folder}/${file}`,
     })),
+    clock: clocks.find((x) => has(x.families, family)), // { speed, vco, index }
     eth, leds, uart, uart_pins,
   };
 }
