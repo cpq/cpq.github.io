@@ -89,6 +89,7 @@ function Intro() {
         <${IntroLink} href="https://www.youtube.com/watch?v=A3yH4udSsD4">2-minute intro video<//>
         <${IntroLink} href="https://www.youtube.com/watch?v=7AYAQRehNbk">1-minute AI session video<//>
         <${IntroLink} href="https://github.com/cpq/cpq.github.io/tree/master/stm32">Source code<//>
+        <${IntroLink} href="https://github.com/cpq/cpq.github.io/blob/master/stm32/README.md">How it works<//>
       <//>
     <//>
   <//>`;
