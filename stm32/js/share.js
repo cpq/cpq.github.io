@@ -1,11 +1,12 @@
 // Shares the project as a link. The project is in the link itself, after "#": the board, and
-// files that differ from the ones that the IDE makes for that board. Nothing is uploaded
+// files that differ from the ones that the IDE makes for that board, and breakpoints. Nothing is
+// uploaded
 
 import { showError } from "./build.js";
 import { appendLog } from "./log.js";
 import { generateProjectFiles, getMicro } from "./micro.js";
 import { isReadonly, listBinary, openProject, packProject } from "./project.js";
-import { isGoodPath } from "./util.js";
+import { isGoodPath, update } from "./util.js";
 
 const PREFIX = "#project=";
 const MAX_LINK = 100000; // Longer links do not work in many places
@@ -29,25 +30,31 @@ export async function unpack(text) {
 }
 
 // Return the project without files that the IDE makes for this board, see packProject(). files:
-// new and changed ones, removed: names of deleted ones
+// new and changed ones, removed: names of deleted ones, breakpoints: { path: line numbers }
 export async function getChanges(state) {
   const { files, ...project } = packProject(state);
   const original = await generateProjectFiles(project.micro, project.board);
+  const hasLines = ([path, lines]) => Object.hasOwn(state.files, path) && lines.length > 0;
   return {
     ...project,
     files: Object.fromEntries(Object.entries(files).filter(([path, text]) => text !== original[path])),
     removed: Object.keys(original).filter((path) => !Object.hasOwn(files, path)),
+    breakpoints: Object.fromEntries(Object.entries(state.breakpoints ?? {}).filter(hasLines)),
   };
 }
 
-// Opposite of getChanges(): return the project, see packProject()
-export async function applyChanges({ board, micro, files, removed, hasMongoose }) {
+// Opposite of getChanges(): return the project, see packProject(), with breakpoints. Old links do
+// not have them
+export async function applyChanges({ board, micro, files, removed, hasMongoose, breakpoints = {} }) {
   if (!getMicro(micro, board)) throw new Error("unknown MCU");
   const isGood = ([path, text]) => isGoodPath(path) && !isReadonly(path) && typeof text === "string";
   if (!Object.entries(files).every(isGood)) throw new Error("bad project files");
+  const isLine = (x) => Number.isInteger(x) && x > 0;
+  const areLines = (lines) => Array.isArray(lines) && lines.every(isLine);
+  if (!Object.values(breakpoints).every(areLines)) throw new Error("bad breakpoints");
   const all = { ...await generateProjectFiles(micro, board), ...files };
   for (const path of removed) delete all[path];
-  return { board, micro, files: all, hasMongoose };
+  return { board, micro, files: all, hasMongoose, breakpoints };
 }
 
 // Copy the link to the clipboard. Return true if it is copied
@@ -82,6 +89,7 @@ export async function openShared(sigState) {
     const project = await applyChanges(changes);
     const question = sigState.value.isEdited && "Replace your project with the one from the link? This can't be undone";
     if (!await openProject(sigState, project, question)) return;
+    update(sigState, { breakpoints: project.breakpoints });
     appendLog(sigState, `Loaded a project from the link, MCU: ${project.micro}`);
   } catch (err) {
     showError(sigState, `Can't open the project from the link: ${err.message}`);
