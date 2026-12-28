@@ -91,7 +91,8 @@ async function enterSwd(dev, ap, isAttach) {
 // isAttach: do not reset the MCU
 export async function openStlink(dev, ap, isAttach) {
   await dev.open();
-  if (!isAttach) await dev.reset(); // Otherwise, the probe could leave the debug mode
+  // Otherwise, the probe could leave the debug mode. Chrome on Windows cannot reset USB devices
+  if (!isAttach) await dev.reset().catch(() => {});
   if (dev.configuration === null) await dev.selectConfiguration(1);
   await dev.claimInterface(0);
   await dev.selectAlternateInterface(0, 0);
