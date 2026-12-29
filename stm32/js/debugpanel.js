@@ -1,4 +1,4 @@
-// Right panel: history, clocks, pins, peripherals, debugger and AI agent
+// Right panel: tabs with pins, clocks and history, with the debugger, and with the AI agent
 
 import { AgentPanel, AgentTitle } from "./agentpanel.js";
 import { html } from "./bundle.js";
@@ -12,7 +12,7 @@ import { HistoryPanel, HistoryTitle } from "./history.js";
 import { Panels } from "./panel.js";
 import { formatBits, formatField, getPeripherals } from "./periph.js";
 import { Pins, PinsTitle } from "./pins.js";
-import { formatPlace, hex, showLine } from "./util.js";
+import { formatPlace, hex, showLine, update } from "./util.js";
 
 const isText = (sigState, path) => typeof sigState.value.files[path] === "string";
 
@@ -172,51 +172,86 @@ function Peripherals({ sigState }) {
   <//>`;
 }
 
-// Sections of the right panel, from top to bottom
+// Tabs of the right panel, [name, title]. The debugger opens its own one, see debug.js
+const TABS = [["project", "Project"], ["debug", "Debug"], ["agent", "AI"]];
+
+// The name of the open tab is stored in sigState.value.rightTab
 export function DebugPanel({ sigState }) {
   const { stack = [], frame, crash } = sigDebug.value ?? {};
+  const selected = sigState.value.rightTab ?? "project";
   const calls = stack.map((x) => (
     { ...x, isSelected: x === frame, onselect: () => selectFrame(sigState, x) }));
-  const section = (name, title, list, error) => (
-    { name, title, size: 12, content: html`<${Rows} sigState=${sigState} list=${list} error=${error} />` });
-  return html`<div class="flex-grow min-h-0 flex flex-col bg-panel">
-    <${Panels} sigState=${sigState} panels=${[
+
+  // Sections of every tab, from top to bottom
+  const sections = {
+    project: [
       {
-        title: html`<${HistoryTitle} sigState=${sigState} />`,
-        content: html`<${HistoryPanel} sigState=${sigState} />`,
+        title: html`<${PinsTitle} />`,
+        content: html`<${Pins} sigState=${sigState} />`,
       },
       {
-        name: "debugClocks",
+        name: "tabClocks",
         title: "Clocks",
         size: 9, // There is one line
         content: html`<${Clocks} sigState=${sigState} />`,
       },
       {
-        name: "debugPins",
-        title: html`<${PinsTitle} />`,
-        size: 12,
-        content: html`<${Pins} sigState=${sigState} />`,
+        name: "tabHistory",
+        title: html`<${HistoryTitle} sigState=${sigState} />`,
+        size: 14, // About three lines
+        content: html`<${HistoryPanel} sigState=${sigState} />`,
       },
+    ],
+    debug: [
       {
-        name: "debugPeripherals",
-        title: "Peripherals",
-        size: 12,
-        content: html`<${Peripherals} sigState=${sigState} />`,
-      },
-      {
-        name: "debugVariables",
         title: "Variables",
-        size: 12,
         content: html`<${Variables} sigState=${sigState} />`,
       },
-      section("debugStack", "Call stack", calls, crash && `Crashed: ${crash}`),
-      section("debugBreakpoints", "Breakpoints", listBreakpoints(sigState.value)),
       {
-        name: "debugAgent",
+        name: "tabStack",
+        title: "Call stack",
+        size: 18,
+        content: html`<${Rows} sigState=${sigState} list=${calls} error=${crash && `Crashed: ${crash}`} />`,
+      },
+      {
+        name: "tabBreakpoints",
+        title: "Breakpoints",
+        size: 14,
+        content: html`<${Rows} sigState=${sigState} list=${listBreakpoints(sigState.value)} />`,
+      },
+      {
+        name: "tabPeripherals",
+        title: "Peripherals",
+        size: 30,
+        content: html`<${Peripherals} sigState=${sigState} />`,
+      },
+    ],
+    agent: [
+      {
         title: html`<${AgentTitle} />`,
-        size: 25,
         content: html`<${AgentPanel} sigState=${sigState} />`,
       },
-    ]} />
+    ],
+  };
+
+  // Closed tabs are only invisible: an AI agent needs its section, and lists keep their scroll position.
+  // Sections fade out with a delay, see "transition-size", so the open tab covers them
+  return html`<div class="flex-grow min-h-0 flex flex-col bg-panel">
+    <div role="tablist" class="flex-none flex border-b text-xs">
+      ${TABS.map(([name, title]) => html`<button
+        type="button"
+        role="tab"
+        aria-selected=${name === selected}
+        class="flex-1 py-1.5 font-semibold ${name === selected ? "bg-selected text-ink" : "text-muted hover:text-ink"}"
+        onclick=${() => update(sigState, { rightTab: name })}
+      >${title}<//>`)}
+    <//>
+    <div class="relative flex-grow min-h-0">
+      ${TABS.map(([name]) => html`<div
+        key=${name}
+        role="tabpanel"
+        class="absolute inset-0 flex flex-col ${name === selected ? "z-10 bg-panel" : "invisible"}"
+      ><${Panels} sigState=${sigState} panels=${sections[name]} /><//>`)}
+    <//>
   <//>`;
 }

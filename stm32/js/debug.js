@@ -235,7 +235,8 @@ async function debug(sigState, connect, start, error) {
     session = current;
     if (isStopped) await showPlace(sigState, current);
     else sigDebug.value = { status: "running" };
-    update(sigState, { isDebugging: true }); // For resumeDebug()
+    const isResumed = sigState.value.isDebugging; // After a page refresh, keep the tab the user has chosen
+    update(sigState, { isDebugging: true, ...(!isResumed && { rightTab: "debug" }) });
     watch(sigState, current);
   } catch (err) {
     endSession(sigState);
