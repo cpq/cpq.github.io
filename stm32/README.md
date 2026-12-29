@@ -90,18 +90,18 @@ You need Chrome, Edge or Opera on a computer, and a board with an ST-LINK or J-L
 - Results are shown in the page as text, and the agent reads them there, because the extension does
   not return source code from JavaScript. See [agent.js](js/agent.js)
 
-## Third-party parts
+## Third-party components
 
-- Clang, lld, objdump and picolibc: https://github.com/pmnmalo/clang-arm
-- Pin functions: https://github.com/STMicroelectronics/STM32_open_pin_data, converted by
-  [pins/update.mjs](pins/update.mjs)
-- CMSIS: https://github.com/ARM-software/CMSIS_5 and device packages from
-  https://github.com/STMicroelectronics
-- Networking, optional: https://github.com/cesanta/mongoose
-- Editor: https://github.com/ajaxorg/ace
-- Zip files: https://github.com/Stuk/jszip
-- Icons, most of them: https://github.com/danklammer/bytesize-icons
-- ST-LINK protocol reference: the
-  [OpenOCD driver](https://github.com/openocd-org/openocd/blob/master/src/jtag/drivers/stlink_usb.c)
+| Link | License | Description |
+| ---- | ------- | ----------- |
+| [clang-arm](https://github.com/pmnmalo/clang-arm) | Apache-2.0 with LLVM exceptions, picolibc is BSD-style | Clang, lld, objdump and picolibc |
+| [STM32_open_pin_data](https://github.com/STMicroelectronics/STM32_open_pin_data) | BSD-3-Clause | Pin functions, converted by [pins/update.mjs](pins/update.mjs) |
+| [CMSIS_5](https://github.com/ARM-software/CMSIS_5) | Apache-2.0 | ARM core headers |
+| [ST device packages](https://github.com/STMicroelectronics) | Apache-2.0, C5 is BSD-3-Clause | Device headers and startup files |
+| [mongoose](https://github.com/cesanta/mongoose) | GPL-2.0 or commercial | Networking, optional |
+| [preact](https://github.com/preactjs/preact) | MIT | UI |
+| [ace](https://github.com/ajaxorg/ace) | BSD-3-Clause | Editor |
+| [jszip](https://github.com/Stuk/jszip) | MIT or GPL-3.0 | Zip files |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | OFL-1.1 | Font |
 
-The rest is home grown, with help from Claude. Many modules were written long before the AI era.
+The rest is home grown, with help from Claude. Some modules were written long before the AI era.
