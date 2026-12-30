@@ -1,4 +1,5 @@
 import { html, useEffect, useLayoutEffect, useRef } from "./bundle.js";
+import { compareLines } from "./diff.js";
 import { getMode } from "./util.js";
 
 // Tab and Enter accept a suggestion. If the word is already complete, Enter starts a new line
@@ -52,6 +53,23 @@ function addMessages(session, messages) {
     session.removeMarker(id);
     session.clearAnnotations();
   };
+}
+
+// Replace the text of the open file. The same lines stay on the screen, with the cursor in the same place
+function replaceText({ session, renderer }, text) {
+  const { row, column } = session.selection.getCursor();
+  const top = session.getScrollTop();
+  const rows = []; // Where lines of the old text are in the new one. For deleted lines, it is the next one
+  let next = 0;
+  for (const { sign } of compareLines(session.getValue().split("\n"), text.split("\n"))) {
+    if (sign !== "+") rows.push(next);
+    if (sign !== "-") next++;
+  }
+  const first = Math.floor(top / renderer.lineHeight); // The first line on the screen
+  session.setValue(text);
+  session.selection.moveTo(rows[row], column);
+  // If the text is not scrolled, do not scroll it
+  if (top > 0) session.setScrollTop(top + ((rows[first] ?? first) - first) * renderer.lineHeight);
 }
 
 // Text editor. highlightLine: where the firmware is stopped, from 0. moveTo: { offset } to
@@ -116,12 +134,18 @@ export function Ace({
   // Show the text, unless it is what the user has just typed. Setting the session
   // value clears the undo history, so that undo can't bring back another file
   useLayoutEffect(() => {
-    if (ref.name === name && ref.ace.getValue() === code) return;
-    ref.name = name;
+    const text = ref.ace.getValue();
+    if (ref.name === name && text === code) return;
     ref.isLoading = true;
-    ref.ace.session.setValue(code);
-    ref.ace.scrollToRow(0);
-    ref.ace.renderer.scrollToX(0);
+    // The text is empty while a new project is being loaded
+    if (ref.name === name && text) {
+      replaceText(ref.ace, code);
+    } else {
+      ref.ace.session.setValue(code);
+      ref.ace.scrollToRow(0);
+      ref.ace.renderer.scrollToX(0);
+    }
+    ref.name = name;
     ref.isLoading = false;
   }, [name, code]);
 

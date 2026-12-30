@@ -17,7 +17,6 @@ export const ICONS = {
   'lightning': '<path d="M19 3 L6 18 15 18 13 29 26 14 17 14 Z" />',
   'share': '<path d="M12 14 L22 8 M12 18 L22 24" /><circle cx="8" cy="16" r="4" /><circle cx="26" cy="6" r="4" /><circle cx="26" cy="26" r="4" />',
   'message': '<path d="M7 5 L25 5 A4 4 0 0 1 29 9 L29 19 A4 4 0 0 1 25 23 L15 23 9 29 9 23 7 23 A4 4 0 0 1 3 19 L3 9 A4 4 0 0 1 7 5 Z" />',
-  'network': '<path d="M11 3 L21 3 21 11 11 11 Z M2 21 L12 21 12 29 2 29 Z M20 21 L30 21 30 29 20 29 Z M16 11 L16 16 M7 21 L7 16 25 16 25 21" />',
   'pause': '<path stroke-width="4" d="M10 6 L10 26 M22 6 L22 26" />',
   'plug': '<path d="M11 2 L11 9 M21 2 L21 9 M7 9 L25 9 25 14 C25 20 21 23 16 23 11 23 7 20 7 14 Z M16 23 L16 30" />',
   'plug-off': '<path d="M11 2 L11 9 M21 2 L21 9 M7 9 L25 9 25 14 C25 20 21 23 16 23 11 23 7 20 7 14 Z M16 23 L16 30 M3 3 L29 29" />',
@@ -26,6 +25,5 @@ export const ICONS = {
   'step-over': '<path d="M4 17 C6 6 22 4 27 14 M28 5 L27 14 L18 13" /><circle cx="15" cy="25" r="3" />',
   'stop': '<rect x="5" y="5" width="22" height="22" stroke-width="3.5" stroke-linejoin="miter" />',
   'trash': '<path d="M4 8 L28 8 M12 8 L12 3 20 3 20 8 M7 8 L7 29 25 29 25 8 M13 14 L13 23 M19 14 L19 23" />',
-  'undo': '<path d="M5 4 L5 13 14 13 M5 13 A12 12 0 1 1 5 20" />',
   'upload': '<path d="M16 21 L16 3 M8 11 L16 3 24 11 M4 22 L4 28 28 28 28 22" />',
 };

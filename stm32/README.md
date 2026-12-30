@@ -12,7 +12,7 @@ You need Chrome, Edge or Opera on a computer, and a board with an ST-LINK or J-L
 - The UI is [Preact](https://preactjs.com/) with htm and signals, and custom CSS. There is no build
   step: the browser loads the modules from [js/](js/) as they are
 - The code editor is [Ace](https://ace.c9.io/)
-- The project is kept in `localStorage`. Snapshots, unpacked CMSIS files and the last built firmware
+- The project is kept in `localStorage`. Backups, unpacked CMSIS files and the last built firmware
   are in IndexedDB
 - A shared link has the project in it, after `#`: the board, the files that differ from the
   generated ones, and breakpoints, as deflated JSON. Browsers do not send that part of a link to the

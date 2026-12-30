@@ -1,14 +1,16 @@
-// Right panel: tabs with pins, clocks and history, with the debugger, and with the AI agent
+// Right panel: tabs with settings and backups of the project, with pins and clocks of the
+// MCU, with the debugger, and with the AI agent
 
 import { AgentPanel, AgentTitle } from "./agentpanel.js";
 import { html } from "./bundle.js";
 import { Clocks } from "./clocks.js";
-import { AddField, Caret, DeleteButton, Indent, Select } from "./controls.js";
+import { AddField, Caret, DeleteButton, Indent, Select, Toggle } from "./controls.js";
 import {
   addVariable, deleteLocal, listBreakpoints, listLocals, removeVariable, selectFrame, setFormat, sigDebug,
   togglePeripheral, toggleVariable,
 } from "./debug.js";
 import { HistoryPanel, HistoryTitle } from "./history.js";
+import { MongooseToggle } from "./mongoose.js";
 import { Panels } from "./panel.js";
 import { formatBits, formatField, getPeripherals } from "./periph.js";
 import { Pins, PinsTitle } from "./pins.js";
@@ -172,8 +174,20 @@ function Peripherals({ sigState }) {
   <//>`;
 }
 
+// HAL and libraries. For now, there is only one HAL, and no FreeRTOS
+function ProjectSettings({ sigState }) {
+  return html`<div class="flex-grow min-h-0 overflow-auto flex flex-col gap-2 px-3 pt-2 pb-2 text-xs">
+    <label class="flex items-center gap-2">
+      HAL: <${Select} classes="ml-auto w-30" isSmall options=${[["cmsis", "CMSIS minimal"]]} value="cmsis" />
+    <//>
+    <div class="text-[11px] font-bold uppercase">Libraries:<//>
+    <${Toggle} name="FreeRTOS RTOS" disabled />
+    <${MongooseToggle} sigState=${sigState} />
+  <//>`;
+}
+
 // Tabs of the right panel, [name, title]. The debugger opens its own one, see debug.js
-const TABS = [["project", "Project"], ["debug", "Debug"], ["agent", "AI"]];
+const TABS = [["project", "Project"], ["mcu", "MCU"], ["debug", "Debug"], ["agent", "AI"]];
 
 // The name of the open tab is stored in sigState.value.rightTab
 export function DebugPanel({ sigState }) {
@@ -186,6 +200,17 @@ export function DebugPanel({ sigState }) {
   const sections = {
     project: [
       {
+        content: html`<${ProjectSettings} sigState=${sigState} />`,
+      },
+      {
+        name: "tabHistory",
+        size: 14, // About three lines
+        title: html`<${HistoryTitle} sigState=${sigState} />`,
+        content: html`<${HistoryPanel} sigState=${sigState} />`,
+      },
+    ],
+    mcu: [
+      {
         title: html`<${PinsTitle} />`,
         content: html`<${Pins} sigState=${sigState} />`,
       },
@@ -194,12 +219,6 @@ export function DebugPanel({ sigState }) {
         title: "Clocks",
         size: 9, // There is one line
         content: html`<${Clocks} sigState=${sigState} />`,
-      },
-      {
-        name: "tabHistory",
-        title: html`<${HistoryTitle} sigState=${sigState} />`,
-        size: 14, // About three lines
-        content: html`<${HistoryPanel} sigState=${sigState} />`,
       },
     ],
     debug: [

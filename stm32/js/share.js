@@ -62,7 +62,7 @@ export async function shareProject(sigState) {
   try {
     const changes = await getChanges(sigState.value);
     const link = location.href.split("#")[0] + PREFIX + await pack(changes);
-    if (link.length > MAX_LINK) throw new Error("the project is too large for a link, use \"Backup project\"");
+    if (link.length > MAX_LINK) throw new Error("the project is too large for a link, download a backup instead");
     await navigator.clipboard.writeText(link);
     appendLog(sigState, `Link to this project is copied, ${link.length} characters. Anyone who has it can read your code`);
     if (link.length > LONG_LINK) appendLog(sigState, "Some chats cut links that long, check that it opens");

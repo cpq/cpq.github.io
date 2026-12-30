@@ -74,20 +74,16 @@ img { max-width: 100%; height: auto; }
 .inset-0 { inset: 0; }
 .inset-x-0 { left: 0; right: 0; }
 .inset-y-0 { top: 0; bottom: 0; }
-.-bottom-1 { bottom: -0.25rem; }
 .-left-1 { left: -0.25rem; }
 .-right-1 { right: -0.25rem; }
 .-top-1 { top: -0.25rem; }
 .bottom-0 { bottom: 0; }
-.bottom-2 { bottom: 0.5rem; }
-.bottom-full { bottom: 100%; }
 .left-0 { left: 0; }
 .left-1\/2 { left: 50%; }
 .left-2 { left: 0.5rem; }
 .left-3\.5 { left: 0.875rem; }
 .right-0 { right: 0; }
 .right-1\.5 { right: 0.375rem; }
-.right-3 { right: 0.75rem; }
 .right-3\.5 { right: 0.875rem; }
 .right-5 { right: 1.25rem; }
 .top-0 { top: 0; }
@@ -138,6 +134,7 @@ img { max-width: 100%; height: auto; }
 .w-26 { width: 6.5rem; }
 .w-28 { width: 7rem; }
 .w-3 { width: 0.75rem; }
+.w-30 { width: 7.5rem; }
 .w-32 { width: 8rem; }
 .w-36 { width: 9rem; }
 .w-56 { width: 14rem; }
@@ -243,7 +240,6 @@ img { max-width: 100%; height: auto; }
 .py-1\.5 { padding-top: 0.375rem; padding-bottom: 0.375rem; }
 .py-8 { padding-top: 2rem; padding-bottom: 2rem; }
 .pb-1 { padding-bottom: 0.25rem; }
-.pb-10 { padding-bottom: 2.5rem; }
 .pb-2 { padding-bottom: 0.5rem; }
 .pl-1\.5 { padding-left: 0.375rem; }
 .pl-2 { padding-left: 0.5rem; }
@@ -358,6 +354,19 @@ img { max-width: 100%; height: auto; }
 .group:hover .group-hover\:transition-opacity { transition: opacity var(--ease); }
 .group:hover .group-hover\:duration-150 { transition-duration: 150ms; }
 .group:active .group-active\:border-accent { border-color: var(--accent); }
+
+/* Switch, made of a checkbox */
+.toggle {
+  -webkit-appearance: none; appearance: none; flex: none; width: 28px; height: 16px; padding: 2px;
+  border-radius: 9999px; background: var(--edge); cursor: inherit; transition: background-color var(--ease);
+}
+.toggle::before {
+  content: ""; display: block; width: 12px; height: 12px;
+  border-radius: 9999px; background: var(--ink); transition: transform var(--ease);
+}
+.toggle:checked { background: var(--accent); }
+.toggle:checked::before { transform: translateX(12px); }
+.toggle:disabled { opacity: 0.5; }
 
 /* Changes since a snapshot, see js/diff.js. Sizes and colors are from the dark theme of GitHub */
 .diff { background: #0d1117; color: #f0f6fc; font: 12px/20px var(--mono); }

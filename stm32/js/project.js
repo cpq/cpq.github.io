@@ -1,5 +1,5 @@
-// Saving and opening a project: used by snapshots, see history.js, by links, see share.js, and by
-// backups, see zip.js
+// Saving and opening a project: used by backups, see history.js, by links, see share.js, and by
+// .zip files, see zip.js
 
 import { isGenerated } from "./build.js";
 import { sigDebug } from "./debug.js";

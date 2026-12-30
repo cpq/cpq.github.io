@@ -89,6 +89,15 @@ style=${`background-image:${ARROW}; background-repeat:no-repeat;
   ${options.map(x => Array.isArray(x) ? h('option', { value: x[0], selected: x[0] == value, class: optionColor(x[0]) }, x[1]) : x)}
 <//>`;
 
+// A line with a name at the left, and a switch at the right. note: text next to the switch
+export const Toggle = ({ name, note, disabled, ...rest }) => html`<label
+  class="flex items-center gap-2 ${disabled ? "text-muted" : "cursor-pointer"}"
+>
+  <span class="flex-1 min-w-0 truncate">${name}<//>
+  ${note && html`<span class="text-faint">${note}<//>`}
+  <input type="checkbox" class="toggle" disabled=${disabled} ...${rest} />
+<//>`;
+
 // Positions of the tooltip and its arrow. The arrow points to the middle of an icon button
 const TOOLTIP_ALIGN = {
   center: ["left-1/2 -translate-x-1/2", "left-1/2 -translate-x-1/2"],
@@ -96,20 +105,20 @@ const TOOLTIP_ALIGN = {
   right: ["right-0", "right-3.5"],
 };
 
-// Show a text below the children when the mouse is over them, or above if isAbove is set.
+// Show a text below the children when the mouse is over them.
 // align: "center", or "left" / "right" for children at the edge, where a centered text gets cut off
 // Only the appearance is animated. Otherwise, tooltips fade out when the page loads
-export const Tooltip = ({ text, align = "center", isAbove, children }) => html`<span class="relative inline-flex group">
+export const Tooltip = ({ text, align = "center", children }) => html`<span class="relative inline-flex group">
   ${children}
   <span
     role="tooltip"
-    class="absolute z-20 ${isAbove ? "bottom-full mb-2" : "top-full mt-2"} px-2.5 py-1 ${TOOLTIP_ALIGN[align][0]}
+    class="absolute z-20 top-full mt-2 px-2.5 py-1 ${TOOLTIP_ALIGN[align][0]}
       rounded-md bg-neutral-300 shadow-lg shadow-black/40
       text-xs font-medium text-neutral-800 whitespace-nowrap pointer-events-none
       invisible opacity-0 group-hover:visible group-hover:opacity-100
       group-hover:transition-opacity group-hover:duration-150"
   >
-    <span class="absolute ${isAbove ? "-bottom-1" : "-top-1"} h-2 w-2 rotate-45 bg-neutral-300 ${TOOLTIP_ALIGN[align][1]}" />
+    <span class="absolute -top-1 h-2 w-2 rotate-45 bg-neutral-300 ${TOOLTIP_ALIGN[align][1]}" />
     ${text}
   <//>
 <//>`;

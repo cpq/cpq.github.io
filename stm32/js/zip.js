@@ -3,20 +3,22 @@
 import { isGenerated, showError } from "./build.js";
 import { appendLog } from "./log.js";
 import { Boards, getMicroList } from "./micro.js";
-import { MONGOOSE_FILES } from "./mongoose.js";
+import { loadMongoose, MONGOOSE_FILES } from "./mongoose.js";
 import { openProject } from "./project.js";
 import { download } from "./toolbar.js";
-import { isCmsis, isGoodPath, MAX_PROJECT_SIZE } from "./util.js";
+import { isGoodPath, MAX_PROJECT_SIZE } from "./util.js";
 
-// CMSIS folders are left out, the Makefile downloads them
-export function downloadZip(sigState) {
-  const zip = new JSZip();
-  for (const [name, data] of Object.entries(sigState.value.files)) {
-    if (!isCmsis(name)) zip.file(`stm32/${name}`, data);
+// Download a project as a .zip file with the given name. For files and hasMongoose, see packProject().
+// There are no CMSIS folders in it, the Makefile downloads them
+export async function downloadZip(sigState, { files, hasMongoose }, name) {
+  try {
+    const zip = new JSZip();
+    const all = { ...files, ...(hasMongoose && await loadMongoose()) };
+    for (const [path, text] of Object.entries(all)) zip.file(`stm32/${path}`, text);
+    download(await zip.generateAsync({ type: "blob", compression: "DEFLATE" }), name);
+  } catch (err) {
+    showError(sigState, `Download error: ${err.message}`);
   }
-  return zip.generateAsync({ type: "blob", compression: "DEFLATE" })
-    .then((blob) => download(blob, "stm32.zip"))
-    .catch((err) => appendLog(sigState, `Download error: ${err.message}`));
 }
 
 // Return a string, or the same bytes if this is not a text

@@ -11,7 +11,7 @@ const CONTEXT = 3; // Unchanged lines to show around the changed ones
 
 // Find the shortest list of changes that turns lines a into lines b (Myers algorithm).
 // Return [{ sign, text }], sign: "-" is only in a, "+" is only in b, " " is in both
-function compareLines(a, b) {
+export function compareLines(a, b) {
   const max = Math.min(a.length + b.length, MAX_CHANGES);
   const ends = new Int32Array(2 * max + 3); // How far in a we get on every diagonal
   const at = (k) => k + max + 1;

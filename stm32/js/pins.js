@@ -11,6 +11,7 @@ import { Input, Select } from "./controls.js";
 import { sigDebug } from "./debug.js";
 import { shiftLines } from "./lines.js";
 import { getMicro, makePin, makePinCall } from "./micro.js";
+import { hasMongoose } from "./mongoose.js";
 import { setText, update } from "./util.js";
 
 const FILE = "main.c"; // New calls and names go there
@@ -108,6 +109,7 @@ function scanFile(path, text) {
 function scanProject(files, micro) {
   const sources = Object.keys(files)
     .filter((path) => isSource(path) && typeof files[path] === "string")
+    .filter((path) => path !== "mongoose/net.c" || hasMongoose(files)) // Not built without Mongoose
     .sort((a, b) => (a === FILE) - (b === FILE))
     .map((path) => scanFile(path, files[path]));
   const shared = Object.assign({}, ...sources.map((x) => x.macros));

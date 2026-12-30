@@ -26,7 +26,7 @@ const missing = [
   ["WebAssembly (build)", () => WebAssembly],
   ["web workers (build)", () => Worker],
   ["unpacking of files (build, share)", () => DecompressionStream],
-  ["database (snapshots, CMSIS cache)", () => indexedDB],
+  ["database (backups, CMSIS cache)", () => indexedDB],
   ["local storage (project files)", () => localStorage, true],
   ["recent JavaScript functions", () => Array.prototype.toReversed, true],
 ].filter(([, getFeature]) => !has(getFeature)).map(([name, , isRequired]) => [name, !!isRequired]);

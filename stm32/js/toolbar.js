@@ -209,7 +209,7 @@ export function Toolbar({ sigState }) {
     <${CommunityButtons} sigState=${sigState} />
     <div class="flex items-center gap-2 pl-4">
       <span class="text-muted text-right leading-[14px]">
-        Developed by <${Link} href="https://mongoose.ws">mongoose.ws<//>
+        Made by <${Link} href="https://mongoose.ws">mongoose.ws<//>
       <//>
       <img
         src="https://mongoose.ws/images/logo.svg"

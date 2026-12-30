@@ -1,10 +1,10 @@
-// Adds Mongoose, a TCP/IP stack with a web server, to the project. See ../mongoose/
+// Adds Mongoose, a TCP/IP stack with a web server, to the project, and removes it. See ../mongoose/
+// The code that uses it is in mongoose/net.c, main.c gets only MAIN_LINES
 
 import { html } from "./bundle.js";
 import { showError } from "./build.js";
-import { Button, Tooltip } from "./controls.js";
+import { Toggle } from "./controls.js";
 import { sigDebug } from "./debug.js";
-import { takeSnapshot } from "./history.js";
 import { shiftLines } from "./lines.js";
 import { appendLog } from "./log.js";
 import { getMicro } from "./micro.js";
@@ -47,10 +47,17 @@ const makeConfig = (driver) => `\
     mac[4] = MGUID[1] & 255;         \\
     mac[5] = MGUID[2] & 255;         \\
   } while (0)
+
+// Implemented in net.c
+void mongoose_init(USART_TypeDef *uart);  // Start Ethernet, TCP/IP and a web server. Logs go to uart
+void mongoose_poll(void);                 // Do the pending work, call it in the main loop
 `;
 
-// Goes before main()
-const FUNCTIONS = `\
+const NET_C = `\
+#include "mongoose.h"
+
+static struct mg_mgr s_mgr;  // Mongoose event manager, holds all connections
+
 // Print Mongoose logs to serial console
 static void log_fn(char ch, void *param) {
   hal_uart_write_buf(param, &ch, 1);
@@ -79,18 +86,21 @@ static void http_ev_handler(struct mg_connection *c, int ev, void *ev_data) {
   }
 }
 
-`;
-
-// Goes before the superloop
-const INIT = `\
+void mongoose_init(USART_TypeDef *uart) {
   hal_ethernet_init();
+  mg_log_set_fn(log_fn, uart);
+  mg_mgr_init(&s_mgr);
+  mg_http_listen(&s_mgr, "http://0.0.0.0", http_ev_handler, NULL);
+}
 
-  struct mg_mgr mgr;
-  mg_log_set_fn(log_fn, DEBUG_UART);
-  mg_mgr_init(&mgr);
-  mg_http_listen(&mgr, "http://0.0.0.0", http_ev_handler, NULL);
-
+void mongoose_poll(void) {
+  mg_mgr_poll(&s_mgr, 0);
+}
 `;
+
+// Lines that main.c gets: after #include "hal.h", before the superloop, and at its start
+const MAIN_LINES = ['#include "mongoose.h"\n', "  mongoose_init(DEBUG_UART);\n", "    mongoose_poll();\n"];
+const MAKE_LINES = "SOURCES += mongoose/net.c mongoose/mongoose.c\nCFLAGS += -Imongoose\n\n";
 
 // Return the match of a regular expression in the file, starting from the given offset
 function find(name, text, what, regex, from = 0) {
@@ -112,23 +122,32 @@ function insert(text, lines, insertions) {
 }
 
 function patchMain(text, lines) {
-  if (/^#include "mongoose\.h"/m.test(text)) return [text, lines]; // Already patched
   const include = find("main.c", text, '#include "hal.h"', /^#include "hal\.h"[^\n]*\n/m);
   const main = find("main.c", text, "main()", /^int\s+main\s*\(/m);
   const loop = find("main.c", text, "endless loop with { }",
     /^[ \t]*(for\s*\(\s*;\s*;\s*\)|while\s*\(\s*(1|true)\s*\))\s*\{[^\n]*\n/m, main.end);
-  return insert(text, lines, [
-    [include.end, '#include "mongoose.h"\n'],
-    [main.start, FUNCTIONS],
-    [loop.start, INIT],
-    [loop.end, "    mg_mgr_poll(&mgr, 0);\n"],
-  ]);
+  // The user can change these lines, then they stay when Mongoose is removed. Do not add them again
+  const existing = [/^#include "mongoose\.h"/m, /\bmongoose_init\s*\(/, /\bmongoose_poll\s*\(/];
+  const insertions = [include.end, loop.start, loop.end].map((offset, i) => [offset, MAIN_LINES[i]]);
+  return insert(text, lines, insertions.filter((x, i) => !existing[i].test(text)));
+}
+
+// Undo patchMain(). Lines that the user has changed stay
+function restoreMain(text, lines) {
+  for (const line of MAIN_LINES) {
+    const offset = `\n${text}`.indexOf(`\n${line}`); // Only a whole line
+    if (offset < 0) continue;
+    const row = text.slice(0, offset).split("\n").length - 1;
+    lines = shiftLines(lines, { action: "remove", start: { row, column: 0 }, end: { row: row + 1, column: 0 } });
+    text = text.slice(0, offset) + text.slice(offset + line.length);
+  }
+  return [text, lines];
 }
 
 function patchMakefile(text) {
-  if (/mongoose\/mongoose\.c/.test(text)) return text; // Already patched
+  if (text?.includes(MAKE_LINES)) return text; // Already patched
   const all = find("Makefile", text, "target all", /^all:/m);
-  return insert(text, [], [[all.start, "SOURCES += mongoose/mongoose.c\nCFLAGS += -Imongoose\n\n"]])[0];
+  return insert(text, [], [[all.start, MAKE_LINES]])[0];
 }
 
 async function load(name) {
@@ -145,7 +164,17 @@ export async function loadMongoose() {
   return Object.fromEntries(MONGOOSE_FILES.map((path, i) => [path, texts[i]]));
 }
 
-const hasMongoose = (files) => Object.keys(files).some((x) => x.startsWith("mongoose/"));
+export const hasMongoose = (files) => Object.hasOwn(files, MONGOOSE_FILES[0]);
+
+// Mongoose can be removed only if addMongoose() has added it. In older projects, and in those from
+// .zip files, its code is in main.c
+const canRemove = (files) => String(files.Makefile ?? "").includes(MAKE_LINES);
+
+// Files that use Mongoose: { path: text }. The user can change them
+const makeNetFiles = (micro) => ({
+  "mongoose/net.c": NET_C,
+  "mongoose/mongoose_config.h": makeConfig(DRIVERS[getMicro(micro).series]),
+});
 
 // Add Mongoose files to the project, and start a web server in main.c. If something
 // goes wrong, nothing is changed
@@ -154,22 +183,17 @@ async function addMongoose(sigState) {
   try {
     const library = await loadMongoose();
     // Things can change during the download
-    const { files, breakpoints = {}, openDirs, ...state } = sigState.value;
+    const { files, breakpoints = {}, openDirs, file, ...state } = sigState.value;
     if (state.micro !== micro || state.board !== board || hasMongoose(files) || sigDebug.value) return;
+    if (/\bmg_mgr_init\s*\(/.test(files["main.c"])) throw new Error("main.c already has code for it");
     const [main, lines] = patchMain(files["main.c"], breakpoints["main.c"] ?? []);
     const makefile = patchMakefile(files.Makefile);
-    takeSnapshot(sigState); // To get back to the project without Mongoose
     update(sigState, {
-      files: {
-        ...files,
-        "main.c": main,
-        Makefile: makefile,
-        ...library,
-        "mongoose/mongoose_config.h": makeConfig(DRIVERS[getMicro(micro).series]),
-      },
+      // Files with changes of the user could stay from the last time, use them
+      files: { ...makeNetFiles(micro), ...files, "main.c": main, Makefile: makefile, ...library },
       breakpoints: { ...breakpoints, "main.c": lines },
       openDirs: { ...openDirs, mongoose: true },
-      file: "main.c",
+      file: file in files ? file : "main.c", // The open file stays open
       moveTo: null,
       isEdited: true,
       isStale: true,
@@ -180,20 +204,49 @@ async function addMongoose(sigState) {
   }
 }
 
-// Floats over the file list, in the bottom right corner
-export function MongooseButton({ sigState }) {
+// Undo addMongoose(). Files with changes of the user stay, but they are not built
+function removeMongoose(sigState) {
+  const { files, breakpoints = {}, file, micro } = sigState.value;
+  const added = makeNetFiles(micro);
+  const isKept = (path) => !MONGOOSE_FILES.includes(path) && !(path in added && files[path] === added[path]);
+  const keep = (obj) => Object.fromEntries(Object.entries(obj).filter(([path]) => isKept(path)));
+  const [main, lines] = restoreMain(files["main.c"] ?? "", breakpoints["main.c"] ?? []);
+  update(sigState, {
+    files: {
+      ...keep(files),
+      ...("main.c" in files && { "main.c": main }),
+      Makefile: files.Makefile.replace(MAKE_LINES, ""),
+    },
+    breakpoints: { ...keep(breakpoints), "main.c": lines },
+    messages: [],
+    file: isKept(file ?? "") ? file : "main.c",
+    moveTo: null,
+    isEdited: true,
+    isStale: true,
+  });
+  const changed = Object.keys(added).filter((path) => path in files && isKept(path));
+  const note = changed.length ? `. Your changes are kept in ${changed.join(", ")}` : "";
+  appendLog(sigState, `Removed Mongoose${note}`);
+}
+
+// Adds and removes Mongoose
+export function MongooseToggle({ sigState }) {
   const { files, micro } = sigState.value;
   const hasFiles = Object.keys(files).length > 0;
   const hasEthernet = !!micro && !!getMicro(micro)?.eth;
-  const title = hasFiles && !hasEthernet ? "Mongoose TCP/IP: this MCU has no Ethernet" : "Integrate mongoose TCP/IP";
-  return html`<div class="absolute bottom-2 right-3 z-10 rounded bg-panel shadow-md shadow-black/40">
-    <${Tooltip} text=${title} align="right" isAbove=${true}>
-      <${Button}
-        icon="network"
-        aria-label=${title}
-        disabled=${!hasFiles || !hasEthernet || hasMongoose(files) || !!sigDebug.value}
-        onclick=${() => addMongoose(sigState)}
-      />
-    <//>
-  <//>`;
+  const isAdded = hasMongoose(files);
+  const canSwitch = isAdded ? canRemove(files) : hasFiles && hasEthernet;
+  const isDisabled = !canSwitch || !!sigDebug.value;
+  const onchange = async ({ target }) => {
+    if (isAdded) removeMongoose(sigState);
+    else await addMongoose(sigState);
+    target.checked = hasMongoose(sigState.value.files); // It can fail
+  };
+  return html`<${Toggle}
+    name="Mongoose TCP/IP"
+    note=${hasFiles && !hasEthernet && "no Ethernet"}
+    checked=${isAdded}
+    disabled=${isDisabled}
+    onchange=${onchange}
+  />`;
 }

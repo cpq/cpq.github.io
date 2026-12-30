@@ -1,11 +1,9 @@
 import { h, html } from "./bundle.js";
 import { CMSIS_DIRS, sigLoading } from "./cmsis.js";
-import { AddField, ButtonSet, Caret, DeleteButton, Icon, Indent } from "./controls.js";
+import { AddField, Caret, DeleteButton, Icon, Indent } from "./controls.js";
 import { sigDebug } from "./debug.js";
-import { MongooseButton } from "./mongoose.js";
 import { isReadonly } from "./project.js";
 import { update } from "./util.js";
-import { downloadZip, uploadZip } from "./zip.js";
 
 function makeTree(paths) {
   const root = { dirs: {}, files: [] };
@@ -20,6 +18,10 @@ function makeTree(paths) {
   }
   return root;
 }
+
+// Firmware can be deleted, like files of the project. The next build makes it again
+const isFirmware = (path) => path.startsWith("firmware.");
+const isLocked = (path) => isReadonly(path) && !isFirmware(path);
 
 // Create an empty file and open it. "/" in the path makes folders. If the file exists,
 // just open it. Return an error message, or null
@@ -43,7 +45,7 @@ export function addFile(sigState, path) {
 
 // Delete a file, or a folder with everything in it. Their breakpoints go, too
 function remove(sigState, path) {
-  const { files, file, breakpoints = {} } = sigState.value;
+  const { files, file, breakpoints = {}, isEdited } = sigState.value;
   const isKept = (x) => x !== path && !x.startsWith(`${path}/`);
   const keep = (obj) => Object.fromEntries(Object.entries(obj).filter(([x]) => isKept(x)));
   const count = Object.keys(files).filter((x) => !isKept(x)).length;
@@ -53,7 +55,7 @@ function remove(sigState, path) {
     files: keep(files),
     breakpoints: keep(breakpoints),
     file: isKept(file ?? "") ? file : "",
-    isEdited: true,
+    isEdited: isEdited || !isFirmware(path),
     isStale: true,
   });
 }
@@ -62,13 +64,13 @@ function remove(sigState, path) {
 const Row = ({ level, path, isSelected, onclick, sigState, children }) => html`<div
   class="group flex items-center gap-1.5 h-[22px] px-2 cursor-pointer
     ${isSelected ? "bg-selected" : "hover:bg-hover"}
-    ${isReadonly(path) ? "text-muted" : ""}"
+    ${isLocked(path) ? "text-muted" : ""}"
   title=${path}
   onclick=${onclick}
 >
   <${Indent} level=${level} />
   ${children}
-  ${!isReadonly(path) && !sigDebug.value && html`<${DeleteButton}
+  ${!isLocked(path) && !sigDebug.value && html`<${DeleteButton}
     label="Delete ${path}"
     onclick=${() => remove(sigState, path)}
   />`}
@@ -132,7 +134,7 @@ function FileList({ sigState }) {
   const tree = makeTree(files);
   const isLoading = sigLoading.value > 0 && files.length > 0;
   for (const name of isLoading ? CMSIS_DIRS : []) tree.dirs[name] ??= { isLoading };
-  return html` <div class="flex-grow overflow-auto pt-2 pb-10">
+  return html` <div class="flex-grow overflow-auto pt-2 pb-2">
     ${!sigState.value.board && !files.length && h(BoardHint)}
     <${Tree} node=${tree} level=${0} base="" sigState=${sigState} />
     ${files.length > 0 && !sigDebug.value && html`<${AddField}
@@ -144,22 +146,8 @@ function FileList({ sigState }) {
   <//>`;
 }
 
-// Floats over the file list, in the top right corner
-function ZipButtons({ sigState }) {
-  const hasFiles = Object.keys(sigState.value.files).length > 0;
-  const buttons = [
-    ["Restore from backup", "upload", !sigDebug.value, () => uploadZip(sigState)],
-    ["Backup project", "download", hasFiles, () => downloadZip(sigState)],
-  ];
-  return html`<div class="absolute top-2 right-3 z-10 rounded bg-panel shadow-md shadow-black/40">
-    <${ButtonSet} buttons=${buttons} align="right" />
-  <//>`;
-}
-
 export function Sidebar({ sigState }) {
-  return html` <div class="relative flex-grow min-h-0 flex flex-col bg-panel">
-    <${ZipButtons} sigState=${sigState} />
+  return html` <div class="flex-grow min-h-0 flex flex-col bg-panel">
     <${FileList} sigState=${sigState} />
-    <${MongooseButton} sigState=${sigState} />
   <//>`;
 }
