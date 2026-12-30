@@ -55,8 +55,9 @@ function Intro() {
       <h1 class="mb-3 text-xl font-bold text-ink">In-browser STM32 bare metal IDE<//>
       <p class="mb-3">
         The complete STM32 development cycle - edit, build, flash, debug - fully in your browser.
-        No backends, no installations, no frameworks. Select a board to get a minimal, CMSIS-only
-        blinky firmware, then build it, flash it and see the logs.
+        This IDE is just a static web page: no backend, no installation, no Internet access after
+        it loads its own files. Your code stays in your browser and never leaks outside. Select a
+        board to get a minimal, CMSIS-only blinky firmware, then build it, flash it and see the logs.
       <//>
       <ul class="mb-3 list-disc pl-5">
         <${Feature} name="Build">The build is done using WebAssembly clang.<//>

@@ -167,6 +167,28 @@ static inline uint32_t hal_rng_read(void) {
   return RNG->DR;
 }
 
+#if defined(USB_OTG_FS) && defined(CRS)
+// USB device at full speed. The clock is HSI48, it also goes to the random number generator.
+// L47x and L48x don't have it. The rest is done by the USB driver
+static inline void hal_usb_init(void) {
+  uint16_t pins[] = {PIN('A', 11), PIN('A', 12)};  // DM, DP
+  for (size_t i = 0; i < sizeof(pins) / sizeof(pins[0]); i++) {
+    hal_gpio_init(pins[i], HAL_GPIO_MODE_AF, HAL_GPIO_OTYPE_PUSH_PULL, HAL_GPIO_SPEED_INSANE,
+        HAL_GPIO_PULL_NONE, 10);  // 10 is the USB function
+  }
+  RCC->APB1ENR1 |= RCC_APB1ENR1_PWREN | RCC_APB1ENR1_CRSEN;  // Enable PWR and clock recovery, CRS
+  (void) RCC->APB1ENR1;  // Delay after an RCC peripheral clock enabling
+  PWR->CR2 |= PWR_CR2_USV;                                   // USB power supply is valid
+  RCC->CRRCR |= RCC_CRRCR_HSI48ON;                           // Enable HSI48
+  while ((RCC->CRRCR & RCC_CRRCR_HSI48RDY) == 0) (void) 0;   // Wait until done
+  RCC->CCIPR &= ~RCC_CCIPR_CLK48SEL;                         // Set clock source to HSI48
+  RCC->AHB2ENR |= RCC_AHB2ENR_OTGFSEN;                       // Enable USB clock
+  // HSI48 is not precise enough for USB. Adjust it by the packets from the computer
+  CLRSET(CRS->CFGR, CRS_CFGR_SYNCSRC, CRS_CFGR_SYNCSRC_1);
+  CRS->CR |= CRS_CR_AUTOTRIMEN | CRS_CR_CEN;
+}
+#endif
+
 static inline void hal_system_init(void) {
   SCB->CPACR |= ((3UL << 10 * 2) | (3UL << 11 * 2));  // Enable FPU
   __DSB();

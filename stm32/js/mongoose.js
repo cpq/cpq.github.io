@@ -49,7 +49,7 @@ const hasTwoUsb = ({ family }) => /^[45]/.test(family);
 const makeUsbConfig = (m) => `\
 #define MG_ENABLE_DRIVER_USB_DWC2 1
 #define MG_ENABLE_USB_ETHERNET 1
-#define MG_USB_DWC2_BASE ${hasTwoUsb(m) ? "USB_OTG_FS_PERIPH_BASE" : "USB_OTG_HS_PERIPH_BASE"}
+#define MG_USB_DWC2_BASE ${m.series === "l4" || hasTwoUsb(m) ? "USB_OTG_FS_PERIPH_BASE" : "USB_OTG_HS_PERIPH_BASE"}
 #define MG_USB_DWC2_GCCFG USB_OTG_GCCFG_PWRDWN  // Power up the USB transceiver
 #define MG_TCPIP_IP MG_IPV4(192, 168, 7, 1)     // The computer gets its address from the board
 #define MG_TCPIP_MASK MG_IPV4(255, 255, 255, 0)
@@ -75,11 +75,11 @@ const INTERFACES = {
     globals: () => "",
     init: "  hal_ethernet_init();\n",
   },
-  // Mongoose's driver is for the controller that F4, F7 and L4 have, too. But the clock setup in
-  // their hal.h is not precise enough for USB
+  // Mongoose's driver is for the controller that F4, F7 and other L4 have, too. But the clock setup
+  // in their hal.h is not precise enough for USB
   usb: {
     title: "USB Ethernet",
-    isAvailable: (m) => m.series === "h7",
+    isAvailable: (m) => m.series === "h7" || (m.series === "l4" && ["96", "a6"].includes(m.family)),
     config: makeUsbConfig,
     globals: () => "",
     init: "  hal_usb_init();\n",
