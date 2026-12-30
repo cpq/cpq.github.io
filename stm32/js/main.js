@@ -3,7 +3,7 @@
 
 "use strict";
 import { h, html, render, useEffect, useLayoutEffect, useMemo, useRef, useSignalEffect, useSignal } from "./bundle.js";
-import { Toolbar, download } from "./toolbar.js";
+import { Toolbar } from "./toolbar.js";
 import { Button, Icon, Link, Tooltip } from "./controls.js";
 import { hexDump } from "./hex.js";
 import { Sidebar } from "./sidebar.js";
@@ -125,16 +125,7 @@ function Editor({sigState}) {
   if (!file || (Object.keys(files).length > 0 && !(file in files))) return h(Intro);
 
   return html`
-<div class="relative flex-grow min-h-0 flex flex-col ${isBinary ? 'pt-10' : ''}">
-  ${isBinary && html`<div class="absolute top-2 left-2 z-10">
-    <${Tooltip} text="Download ${file}, ${data.length} bytes" align="left">
-      <${Button}
-        icon="download"
-        aria-label="Download ${file}"
-        onclick=${() => download(new Blob([data]), file)}
-      />
-    <//>
-  <//>`}
+<div class="relative flex-grow min-h-0 flex flex-col">
   <${Ace}
     code=${text}
     name=${file}

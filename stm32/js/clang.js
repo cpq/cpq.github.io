@@ -44,11 +44,15 @@ globalThis.fetch = async (url, options) => {
 const LIB_DIR = "/usr/arm-none-eabi/lib/thumb/v7e-m+fp/hard";
 const LIB_CPUS = ["-mcpu=cortex-m4", "-mcpu=cortex-m7", "-mcpu=cortex-m33", "-mcpu=cortex-m55+nomve"];
 
-// Projects define _write() and _sbrk(), as newlib from ARM GCC wants them. This
-// makes picolibc use them, so that printf() and malloc() work the same way
+// Projects define _write(), _sbrk() and so on, as newlib from ARM GCC wants them. This makes
+// picolibc use them, so that printf(), malloc() and fopen() work the same way. Functions for
+// files are weak: not every project has them
 const LIBC_GLUE = `
 #include <stddef.h>
 #include <stdio.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#define WEAK __attribute__((weak))
 int _write(int fd, char *ptr, int len);
 void *_sbrk(int incr);
 static int put_out(char c, FILE *f) { (void) f; return _write(1, &c, 1) == 1 ? 0 : EOF; }
@@ -58,6 +62,23 @@ static FILE s_err = FDEV_SETUP_STREAM(put_err, NULL, NULL, _FDEV_SETUP_WRITE);
 __attribute__((weak)) FILE *const stdout = &s_out;
 __attribute__((weak)) FILE *const stderr = &s_err;
 void *sbrk(ptrdiff_t incr) { return _sbrk((int) incr); }
+WEAK int _open(const char *path, int flags, mode_t mode);
+WEAK int _close(int fd);
+WEAK int _read(int fd, char *ptr, int len);
+WEAK int _lseek(int fd, int offset, int whence);
+WEAK int _rename(const char *from, const char *to);
+WEAK int _unlink(const char *path);
+WEAK int _stat(const char *path, struct stat *st);
+WEAK int _fstat(int fd, struct stat *st);
+WEAK int open(const char *path, int flags, ...) { return _open(path, flags, 0666); }
+WEAK int close(int fd) { return _close(fd); }
+WEAK ssize_t read(int fd, void *buf, size_t len) { return _read(fd, buf, (int) len); }
+WEAK ssize_t write(int fd, const void *buf, size_t len) { return _write(fd, (char *) buf, (int) len); }
+WEAK off_t lseek(int fd, off_t offset, int whence) { return _lseek(fd, (int) offset, whence); }
+WEAK int rename(const char *from, const char *to) { return _rename ? _rename(from, to) : -1; }
+WEAK int unlink(const char *path) { return _unlink(path); }
+WEAK int stat(const char *path, struct stat *st) { return _stat(path, st); }
+WEAK int fstat(int fd, struct stat *st) { return _fstat(fd, st); }
 `;
 
 let compiler = null; // Promise for the compiler module, loaded on the first build

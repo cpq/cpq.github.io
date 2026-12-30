@@ -1,6 +1,6 @@
 // Backups section of the right panel: snapshots of the project, kept in the browser. The user
-// takes them. A snapshot is { id, time, board, micro, files, hasMongoose }, for the last four see
-// packProject()
+// takes them. A snapshot is { id, time, board, micro, files, hasMongoose, hasLittlefs }, for all
+// but the first two see packProject()
 
 import { html, signal } from "./bundle.js";
 import { ButtonSet } from "./controls.js";

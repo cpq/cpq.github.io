@@ -3,12 +3,14 @@
 
 import { isGenerated } from "./build.js";
 import { sigDebug } from "./debug.js";
-import { loadMongoose, MONGOOSE_FILES } from "./mongoose.js";
+import { hasLittlefs, hasMongoose, loadLibraries, MONGOOSE_FILES } from "./libs.js";
 import { loadFiles } from "./toolbar.js";
 import { MAX_PROJECT_SIZE, replaceProject } from "./util.js";
 
-// Libraries and firmware. They can't be edited, and they are not saved
-export const isReadonly = (path) => isGenerated(path) || MONGOOSE_FILES.includes(path);
+// Libraries and firmware. They can't be edited, and they are not saved. Older projects have files of
+// the user in mongoose/, too
+export const isReadonly = (path) =>
+  isGenerated(path) || path === "mongoose" || MONGOOSE_FILES.includes(path) || /^littlefs(\/|$)/.test(path);
 
 const isText = (data) => typeof data === "string";
 
@@ -21,13 +23,15 @@ export const listBinary = (files) =>
 export const packProject = ({ board, micro, files }) => ({
   board, micro,
   files: Object.fromEntries(Object.entries(files).filter(([path, data]) => !isReadonly(path) && isText(data))),
-  hasMongoose: MONGOOSE_FILES.some((path) => Object.hasOwn(files, path)),
+  hasMongoose: hasMongoose(files),
+  hasLittlefs: hasLittlefs(files),
 });
 
 // Replace the current project with a saved one. question: ask it first, if not empty. Return
 // false if the user does not agree
-export async function openProject(sigState, { board, micro, files, hasMongoose }, question) {
-  const all = { ...files, ...(hasMongoose && await loadMongoose()) };
+export async function openProject(sigState, { files, ...project }, question) {
+  const { board, micro } = project;
+  const all = { ...files, ...await loadLibraries(project) };
   const size = Object.values(all).reduce((sum, x) => sum + x.length, 0);
   if (size > MAX_PROJECT_SIZE) throw new Error("the project is larger than 3 MB");
   if (sigDebug.value) throw new Error("stop debugging and try again");

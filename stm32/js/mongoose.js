@@ -1,252 +1,176 @@
-// Adds Mongoose, a TCP/IP stack with a web server, to the project, and removes it. See ../mongoose/
-// The code that uses it is in mongoose/net.c, main.c gets only MAIN_LINES
+// Mongoose, a TCP/IP stack with a web server: adds it to the project, removes it, and selects its
+// network interface. See ../mongoose/ and libpanel.js. The code that uses Mongoose is in
+// mongoose_app.c, main.c gets only MAIN_LINES
 
-import { html } from "./bundle.js";
-import { showError } from "./build.js";
-import { Toggle } from "./controls.js";
-import { sigDebug } from "./debug.js";
-import { shiftLines } from "./lines.js";
-import { appendLog } from "./log.js";
-import { getMicro } from "./micro.js";
-import { update } from "./util.js";
+import { hasMongoose } from "./libs.js";
+import { makePin } from "./micro.js";
+import { addFiles, findPlace, insertLines, removeFiles, removeFolder, replaceLines } from "./patch.js";
 
-// Ethernet drivers, by MCU series
+const CONFIG = "mongoose_config.h";
+const APP = "mongoose_app.c";
+
+// Drivers of the built-in Ethernet, by MCU series
 const DRIVERS = { c5: "STM32C", f4: "STM32F", f7: "STM32F", h5: "STM32H", h7: "STM32H", n6: "STM32N" };
 
-const makeConfig = (driver) => `\
-#pragma once
-#include "hal.h"
+// Lines of ../files/mongoose_app.c before MONGOOSE_GLOBALS and after MONGOOSE_INIT. setInterface()
+// finds the place by them, so keep them the same there
+const MGR_LINE = "static struct mg_mgr s_mgr;  // Mongoose event manager, holds all connections\n";
+const LOG_LINE = "  mg_log_set_fn(log_fn, uart);\n";
 
-// See https://mongoose.ws/docs/getting-started/build-options/
-#define MG_ARCH MG_ARCH_ARMGCC
-#define MG_TLS MG_TLS_BUILTIN
+// Return files that use Mongoose, { path: text }. The user can change them. m: see getMicro(),
+// x: network interface, see INTERFACES, templates: see loadTemplates(), every placeholder there takes
+// a whole line
+function makeAppFiles(m, x, templates) {
+  const lines = { MONGOOSE_DRIVER: x.config(m), MONGOOSE_GLOBALS: x.globals(m), MONGOOSE_INIT: x.init };
+  const fill = (text) => text.replace(/^\$\{(\w+)\}\n/gm, (all, name) => lines[name] ?? all);
+  return { [APP]: fill(templates[APP]), [CONFIG]: fill(templates[CONFIG]) };
+}
 
-#define MG_ENABLE_TCPIP 1
-#define MG_ENABLE_CUSTOM_MILLIS 1
-#define MG_ENABLE_CUSTOM_RANDOM 1
-#define MG_ENABLE_DRIVER_${driver} 1
+// Return C code with the SPI bus of the W5500 module
+function makeSpi({ leds, uart_pins }) {
+  const used = `${leds},${uart_pins}`.split(",");
+  const isFree = (pins) => !pins.some((x) => used.includes(x));
+  const [sck, miso, mosi, cs] = [["A5", "A6", "A7", "A4"], ["B3", "B4", "B5", "A4"]].find(isFree)
+    ?? ["A5", "A6", "A7", "A4"];
+  return `
+// SPI bus of the W5500 module, Mongoose's driver uses it. Any pins will do
+#define W5500_SCK ${makePin(sck)}
+#define W5500_MISO ${makePin(miso)}
+#define W5500_MOSI ${makePin(mosi)}
+#define W5500_CS ${makePin(cs)}
+static struct hal_spi s_spi = {W5500_SCK, W5500_MISO, W5500_MOSI, W5500_CS};
+struct mg_spi mg_spi = {&s_spi, hal_spi_begin, hal_spi_end, hal_spi_txn};
+`;
+}
 
-// Place Ethernet driver's buffers into the DMA-accessible RAM, see link.ld
-#define MG_ETH_RAM __attribute__((section(".eth_ram")))
+// H74x and H75x have two USB controllers. hal_usb_init() starts the second one there
+const hasTwoUsb = ({ family }) => /^[45]/.test(family);
 
-// For static IP configuration, define MG_TCPIP_{IP,MASK,GW}
-// By default, those are set to zero, meaning that DHCP is used
-//
-// #define MG_TCPIP_IP MG_IPV4(192, 168, 0, 10)
-// #define MG_TCPIP_GW MG_IPV4(192, 168, 0, 1)
-// #define MG_TCPIP_MASK MG_IPV4(255, 255, 255, 0)
-
-// Construct MAC address from the MCU unique ID
-#define MGUID ((uint32_t *) UID_BASE)
-#define MG_SET_MAC_ADDRESS(mac)      \\
-  do {                               \\
-    mac[0] = 2;                      \\
-    mac[1] = MGUID[0] & 255;         \\
-    mac[2] = (MGUID[0] >> 10) & 255; \\
-    mac[3] = (MGUID[0] >> 19) & 255; \\
-    mac[4] = MGUID[1] & 255;         \\
-    mac[5] = MGUID[2] & 255;         \\
-  } while (0)
-
-// Implemented in net.c
-void mongoose_init(USART_TypeDef *uart);  // Start Ethernet, TCP/IP and a web server. Logs go to uart
-void mongoose_poll(void);                 // Do the pending work, call it in the main loop
+const makeUsbConfig = (m) => `\
+#define MG_ENABLE_DRIVER_USB_DWC2 1
+#define MG_ENABLE_USB_ETHERNET 1
+#define MG_USB_DWC2_BASE ${hasTwoUsb(m) ? "USB_OTG_FS_PERIPH_BASE" : "USB_OTG_HS_PERIPH_BASE"}
+#define MG_USB_DWC2_GCCFG USB_OTG_GCCFG_PWRDWN  // Power up the USB transceiver
+#define MG_TCPIP_IP MG_IPV4(192, 168, 7, 1)     // The computer gets its address from the board
+#define MG_TCPIP_MASK MG_IPV4(255, 255, 255, 0)
 `;
 
-const NET_C = `\
-#include "mongoose.h"
+// Network interfaces. m: see getMicro()
+//   title: name for the user
+//   isAvailable(m): does this MCU have it
+//   config(m): lines for mongoose_config.h
+//   globals(m), init: lines for mongoose_app.c. init calls a function from hal.h
+const INTERFACES = {
+  none: {
+    title: "none",
+    isAvailable: () => true,
+    config: () => "#define MG_ENABLE_TCPIP_DRIVER_INIT 0  // No network driver\n",
+    globals: () => "",
+    init: "",
+  },
+  ethernet: {
+    title: "built-in Ethernet",
+    isAvailable: (m) => !!m.eth,
+    config: (m) => `#define MG_ENABLE_DRIVER_${DRIVERS[m.series]} 1\n`,
+    globals: () => "",
+    init: "  hal_ethernet_init();\n",
+  },
+  // Mongoose's driver is for the controller that F4, F7 and L4 have, too. But the clock setup in
+  // their hal.h is not precise enough for USB
+  usb: {
+    title: "USB Ethernet",
+    isAvailable: (m) => m.series === "h7",
+    config: makeUsbConfig,
+    globals: () => "",
+    init: "  hal_usb_init();\n",
+  },
+  w5500: {
+    title: "W5500 Ethernet",
+    isAvailable: () => true,
+    config: () => "#define MG_ENABLE_DRIVER_W5500 1\n",
+    globals: makeSpi,
+    init: "  hal_spi_init(&s_spi);\n",
+  },
+};
 
-static struct mg_mgr s_mgr;  // Mongoose event manager, holds all connections
+// Options for the selector: [value, title, is it disabled]
+export const listInterfaces = (m) =>
+  Object.entries(INTERFACES).map(([name, x]) => [name, x.title, !m || !x.isAvailable(m)]);
 
-// Print Mongoose logs to serial console
-static void log_fn(char ch, void *param) {
-  hal_uart_write_buf(param, &ch, 1);
+// Return the name of the interface that the project uses. Without Mongoose, the one it would use
+export function getInterface(files, m) {
+  const text = String(files[CONFIG] ?? files[APP] ?? "");
+  if (/^[^/\n]*\b(MG_ENABLE_DRIVER_W5500|hal_spi_init)\b/m.test(text)) return "w5500";
+  if (/^[^/\n]*\b(MG_ENABLE_DRIVER_USB_DWC2|hal_usb_init)\b/m.test(text)) return "usb";
+  if (CONFIG in files && /^#define MG_ENABLE_TCPIP_DRIVER_INIT 0\b/m.test(text)) return "none";
+  return text || m?.eth ? "ethernet" : "w5500";
 }
-
-uint64_t mg_millis(void) {
-  return hal_get_tick();
-}
-
-bool mg_random(void *buf, size_t len) {
-  for (size_t n = 0; n < len; n += sizeof(uint32_t)) {
-    uint32_t r = hal_rng_read();
-    memcpy((char *) buf + n, &r, n + sizeof(r) > len ? len - n : sizeof(r));
-  }
-  return true;
-}
-
-static void http_ev_handler(struct mg_connection *c, int ev, void *ev_data) {
-  if (ev == MG_EV_HTTP_MSG) {
-    struct mg_http_message *hm = (struct mg_http_message *) ev_data;
-    if (mg_match(hm->uri, mg_str("/api/hi"), NULL)) {
-      mg_http_reply(c, 200, "", "{%m:%lu}\\n", MG_ESC("message"), 42);
-    } else {
-      mg_http_reply(c, 500, "", "Tick: %llu", hal_get_tick());
-    }
-  }
-}
-
-void mongoose_init(USART_TypeDef *uart) {
-  hal_ethernet_init();
-  mg_log_set_fn(log_fn, uart);
-  mg_mgr_init(&s_mgr);
-  mg_http_listen(&s_mgr, "http://0.0.0.0", http_ev_handler, NULL);
-}
-
-void mongoose_poll(void) {
-  mg_mgr_poll(&s_mgr, 0);
-}
-`;
 
 // Lines that main.c gets: after #include "hal.h", before the superloop, and at its start
 const MAIN_LINES = ['#include "mongoose.h"\n', "  mongoose_init(DEBUG_UART);\n", "    mongoose_poll();\n"];
-const MAKE_LINES = "SOURCES += mongoose/net.c mongoose/mongoose.c\nCFLAGS += -Imongoose\n\n";
+const MAKE_LINES = "SOURCES += mongoose_app.c mongoose/mongoose.c\nCFLAGS += -Imongoose\n\n";
 
-// Return the match of a regular expression in the file, starting from the given offset
-function find(name, text, what, regex, from = 0) {
-  const m = (text ?? "").slice(from).match(regex);
-  if (!m) throw new Error(`no ${what} in ${name}`);
-  return { start: from + m.index, end: from + m.index + m[0].length };
-}
-
-// Insert texts at the given offsets: [[offset, text], ...], ordered by the offset.
-// Every text is one or more whole lines. Return the new text and breakpoints
-function insert(text, lines, insertions) {
-  for (const [offset, added] of insertions.reverse()) {
-    const row = text.slice(0, offset).split("\n").length - 1;
-    const end = { row: row + added.split("\n").length - 1, column: 0 };
-    lines = shiftLines(lines, { action: "insert", start: { row, column: 0 }, end });
-    text = text.slice(0, offset) + added + text.slice(offset);
-  }
-  return [text, lines];
-}
-
-function patchMain(text, lines) {
-  const include = find("main.c", text, '#include "hal.h"', /^#include "hal\.h"[^\n]*\n/m);
-  const main = find("main.c", text, "main()", /^int\s+main\s*\(/m);
-  const loop = find("main.c", text, "endless loop with { }",
+function patchMain(project) {
+  const include = findPlace(project, "main.c", '#include "hal.h"', /^#include "hal\.h"[^\n]*\n/m);
+  const main = findPlace(project, "main.c", "main()", /^int\s+main\s*\(/m);
+  const loop = findPlace(project, "main.c", "endless loop with { }",
     /^[ \t]*(for\s*\(\s*;\s*;\s*\)|while\s*\(\s*(1|true)\s*\))\s*\{[^\n]*\n/m, main.end);
   // The user can change these lines, then they stay when Mongoose is removed. Do not add them again
   const existing = [/^#include "mongoose\.h"/m, /\bmongoose_init\s*\(/, /\bmongoose_poll\s*\(/];
-  const insertions = [include.end, loop.start, loop.end].map((offset, i) => [offset, MAIN_LINES[i]]);
-  return insert(text, lines, insertions.filter((x, i) => !existing[i].test(text)));
+  const text = project.files["main.c"];
+  // Start from the last one, it does not move the others
+  return [include.end, loop.start, loop.end].reduceRight((x, offset, i) =>
+    (existing[i].test(text) ? x : insertLines(x, "main.c", offset, MAIN_LINES[i])), project);
 }
 
-// Undo patchMain(). Lines that the user has changed stay
-function restoreMain(text, lines) {
-  for (const line of MAIN_LINES) {
-    const offset = `\n${text}`.indexOf(`\n${line}`); // Only a whole line
-    if (offset < 0) continue;
-    const row = text.slice(0, offset).split("\n").length - 1;
-    lines = shiftLines(lines, { action: "remove", start: { row, column: 0 }, end: { row: row + 1, column: 0 } });
-    text = text.slice(0, offset) + text.slice(offset + line.length);
-  }
-  return [text, lines];
+function patchMakefile(project) {
+  if (project.files.Makefile?.includes(MAKE_LINES)) return project;
+  const all = findPlace(project, "Makefile", "target all", /^all:/m);
+  return insertLines(project, "Makefile", all.start, MAKE_LINES);
 }
-
-function patchMakefile(text) {
-  if (text?.includes(MAKE_LINES)) return text; // Already patched
-  const all = find("Makefile", text, "target all", /^all:/m);
-  return insert(text, [], [[all.start, MAKE_LINES]])[0];
-}
-
-async function load(name) {
-  const res = await fetch(`mongoose/${name}`);
-  if (!res.ok) throw new Error(`failed to fetch ${name}: ${res.status}`);
-  return res.text();
-}
-
-export const MONGOOSE_FILES = ["mongoose/mongoose.c", "mongoose/mongoose.h"];
-
-// Return { path: text } of MONGOOSE_FILES
-export async function loadMongoose() {
-  const texts = await Promise.all(["mongoose.c", "mongoose.h"].map(load));
-  return Object.fromEntries(MONGOOSE_FILES.map((path, i) => [path, texts[i]]));
-}
-
-export const hasMongoose = (files) => Object.hasOwn(files, MONGOOSE_FILES[0]);
 
 // Mongoose can be removed only if addMongoose() has added it. In older projects, and in those from
 // .zip files, its code is in main.c
-const canRemove = (files) => String(files.Makefile ?? "").includes(MAKE_LINES);
+export const canRemoveMongoose = (files) => String(files.Makefile ?? "").includes(MAKE_LINES);
 
-// Files that use Mongoose: { path: text }. The user can change them
-const makeNetFiles = (micro) => ({
-  "mongoose/net.c": NET_C,
-  "mongoose/mongoose_config.h": makeConfig(DRIVERS[getMicro(micro).series]),
-});
-
-// Add Mongoose files to the project, and start a web server in main.c. If something
-// goes wrong, nothing is changed
-async function addMongoose(sigState) {
-  const { micro, board } = sigState.value;
-  try {
-    const library = await loadMongoose();
-    // Things can change during the download
-    const { files, breakpoints = {}, openDirs, file, ...state } = sigState.value;
-    if (state.micro !== micro || state.board !== board || hasMongoose(files) || sigDebug.value) return;
-    if (/\bmg_mgr_init\s*\(/.test(files["main.c"])) throw new Error("main.c already has code for it");
-    const [main, lines] = patchMain(files["main.c"], breakpoints["main.c"] ?? []);
-    const makefile = patchMakefile(files.Makefile);
-    update(sigState, {
-      // Files with changes of the user could stay from the last time, use them
-      files: { ...makeNetFiles(micro), ...files, "main.c": main, Makefile: makefile, ...library },
-      breakpoints: { ...breakpoints, "main.c": lines },
-      openDirs: { ...openDirs, mongoose: true },
-      file: file in files ? file : "main.c", // The open file stays open
-      moveTo: null,
-      isEdited: true,
-      isStale: true,
-    });
-    appendLog(sigState, "Added Mongoose. Build, flash, and open the IP address of the board in a browser");
-  } catch (err) {
-    showError(sigState, `Can't add Mongoose: ${err.message}`);
+// Projects that were made with an older version of the IDE have an older hal.h
+function checkHal({ files }, { init }) {
+  const name = init.match(/\w+/)?.[0];
+  if (name && !new RegExp(`\\b${name}\\b`).test(files["hal.h"])) {
+    throw new Error(`hal.h of this project has no ${name}(). New projects have it`);
   }
 }
 
-// Undo addMongoose(). Files with changes of the user stay, but they are not built
-function removeMongoose(sigState) {
-  const { files, breakpoints = {}, file, micro } = sigState.value;
-  const added = makeNetFiles(micro);
-  const isKept = (path) => !MONGOOSE_FILES.includes(path) && !(path in added && files[path] === added[path]);
-  const keep = (obj) => Object.fromEntries(Object.entries(obj).filter(([path]) => isKept(path)));
-  const [main, lines] = restoreMain(files["main.c"] ?? "", breakpoints["main.c"] ?? []);
-  update(sigState, {
-    files: {
-      ...keep(files),
-      ...("main.c" in files && { "main.c": main }),
-      Makefile: files.Makefile.replace(MAKE_LINES, ""),
-    },
-    breakpoints: { ...keep(breakpoints), "main.c": lines },
-    messages: [],
-    file: isKept(file ?? "") ? file : "main.c",
-    moveTo: null,
-    isEdited: true,
-    isStale: true,
-  });
-  const changed = Object.keys(added).filter((path) => path in files && isKept(path));
-  const note = changed.length ? `. Your changes are kept in ${changed.join(", ")}` : "";
-  appendLog(sigState, `Removed Mongoose${note}`);
+// Add Mongoose files to the project, and start a web server in main.c. For the project, see patch.js.
+// m: see getMicro(), templates: see loadTemplates(), library: files of Mongoose
+export function addMongoose(project, m, templates, library) {
+  if (hasMongoose(project.files)) return project;
+  if (/\bmg_mgr_init\s*\(/.test(project.files["main.c"])) throw new Error("main.c already has code for it");
+  // If the user already has some of these files, use them
+  const x = INTERFACES[getInterface(project.files, m)];
+  checkHal(project, x);
+  project = addFiles(project, { ...makeAppFiles(m, x, templates), ...library });
+  return patchMakefile(patchMain(project));
 }
 
-// Adds and removes Mongoose
-export function MongooseToggle({ sigState }) {
-  const { files, micro } = sigState.value;
-  const hasFiles = Object.keys(files).length > 0;
-  const hasEthernet = !!micro && !!getMicro(micro)?.eth;
-  const isAdded = hasMongoose(files);
-  const canSwitch = isAdded ? canRemove(files) : hasFiles && hasEthernet;
-  const isDisabled = !canSwitch || !!sigDebug.value;
-  const onchange = async ({ target }) => {
-    if (isAdded) removeMongoose(sigState);
-    else await addMongoose(sigState);
-    target.checked = hasMongoose(sigState.value.files); // It can fail
+// Undo addMongoose(). If the user has changed mongoose_app.c or mongoose_config.h, they stay
+export function removeMongoose(project, m, templates) {
+  project = removeFiles(project, makeAppFiles(m, INTERFACES[getInterface(project.files, m)], templates));
+  for (const line of MAIN_LINES) project = replaceLines(project, "main.c", line, "") ?? project;
+  project = replaceLines(project, "Makefile", MAKE_LINES, "") ?? project;
+  return removeFolder(project, "mongoose");
+}
+
+// Select another network interface, see INTERFACES
+export function setInterface(project, m, name) {
+  const from = INTERFACES[getInterface(project.files, m)], to = INTERFACES[name];
+  checkHal(project, to);
+  const replace = (project, path, from, to) => {
+    const result = replaceLines(project, path, from, to);
+    if (!result) throw new Error(`${path} is changed, there is no "${from.trim().split("\n")[0]}"`);
+    return result;
   };
-  return html`<${Toggle}
-    name="Mongoose TCP/IP"
-    note=${hasFiles && !hasEthernet && "no Ethernet"}
-    checked=${isAdded}
-    disabled=${isDisabled}
-    onchange=${onchange}
-  />`;
+  project = replace(project, CONFIG, from.config(m), to.config(m));
+  project = replace(project, APP, MGR_LINE + from.globals(m), MGR_LINE + to.globals(m));
+  return replace(project, APP, from.init + LOG_LINE, to.init + LOG_LINE);
 }

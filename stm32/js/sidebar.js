@@ -1,8 +1,10 @@
-import { h, html } from "./bundle.js";
-import { CMSIS_DIRS, sigLoading } from "./cmsis.js";
-import { AddField, Caret, DeleteButton, Icon, Indent } from "./controls.js";
+import { h, html, useMemo } from "./bundle.js";
+import { CMSIS_DIRS, getCmsisVersions, sigLoading } from "./cmsis.js";
+import { AddField, Caret, DeleteButton, Icon, Indent, ItemButton, Link } from "./controls.js";
 import { sigDebug } from "./debug.js";
+import { hasLittlefs, hasMongoose, LITTLEFS_VERSION, MONGOOSE_VERSION } from "./libs.js";
 import { isReadonly } from "./project.js";
+import { download } from "./toolbar.js";
 import { update } from "./util.js";
 
 function makeTree(paths) {
@@ -64,7 +66,7 @@ function remove(sigState, path) {
 const Row = ({ level, path, isSelected, onclick, sigState, children }) => html`<div
   class="group flex items-center gap-1.5 h-[22px] px-2 cursor-pointer
     ${isSelected ? "bg-selected" : "hover:bg-hover"}
-    ${isLocked(path) ? "text-muted" : ""}"
+    ${isFirmware(path) ? "text-green-400" : isLocked(path) ? "text-muted" : ""}"
   title=${path}
   onclick=${onclick}
 >
@@ -78,21 +80,40 @@ const Row = ({ level, path, isSelected, onclick, sigState, children }) => html`<
 
 function File({ name, path, level, sigState }) {
   const isSelected = sigState.value.file === path && !sigState.value.snapshot;
+  const data = sigState.value.files[path];
+  const size = useMemo(() => new Blob([data]).size, [data]);
   // Click on the selected file closes it
   const onclick = () => update(sigState, { file: isSelected ? "" : path, moveTo: null });
   return html`<${Row} ...${{ level, path, isSelected, onclick, sigState }}>
     <span class="ml-[18px] flex-1 min-w-0 truncate">${name}<//>
+    <${ItemButton}
+      icon="download"
+      title="Download, ${size} bytes"
+      label="Download ${path}"
+      onclick=${() => download(new Blob([data]), name)}
+    />
   <//>`;
 }
 
 function Folder({ name, node, path, level, sigState }) {
-  const { openDirs } = sigState.value;
+  const { openDirs, micro, files } = sigState.value;
   const isOpen = !!openDirs?.[path];
+  const versions = {
+    ...getCmsisVersions(micro),
+    ...(hasMongoose(files) && { mongoose: MONGOOSE_VERSION }),
+    ...(hasLittlefs(files) && { littlefs: LITTLEFS_VERSION }),
+  };
+  const source = versions[path];
   const onclick = () => update(sigState, { openDirs: { ...openDirs, [path]: !isOpen } });
   return html`
     <${Row} ...${{ level, path, onclick, sigState }}>
       <${Caret} isOpen=${isOpen} />
       <span class="flex-1 min-w-0 truncate">${name}<//>
+      ${source && html`<${Link}
+        href=${source.url}
+        title=${source.url}
+        onclick=${(ev) => ev.stopPropagation() /* It is not a click on the folder */}
+      >${source.version}<//>`}
     <//>
     ${isOpen ? h(Tree, { node, level: level + 1, base: path, sigState }) : null}
   `;

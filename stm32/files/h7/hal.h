@@ -21,6 +21,8 @@
 #define D2CFGR CDCFGR2
 #define D3CFGR SRDCFGR
 #define D3CR SRDCR
+#define D2CCIP2R CDCCIP2R
+#define RCC_D2CCIP2R_USBSEL RCC_CDCCIP2R_USBSEL
 #endif
 
 extern bool hal_timer_expired(volatile uint64_t *t, uint64_t prd, uint64_t now);
@@ -176,6 +178,53 @@ static inline uint8_t hal_uart_read_byte(USART_TypeDef *uart) {
   return (uint8_t) (uart->RDR & 255);
 }
 
+// Software SPI bus, mode 0. Any pins will do
+struct hal_spi {
+  uint16_t sck;   // Clock
+  uint16_t miso;  // Data from the device
+  uint16_t mosi;  // Data to the device
+  uint16_t cs;    // Chip select, active low
+};
+
+// Set up the pins. The other functions take the same struct hal_spi *
+static inline void hal_spi_init(struct hal_spi *spi) {
+  hal_gpio_output(spi->sck);
+  hal_gpio_output(spi->mosi);
+  hal_gpio_output(spi->cs);
+  hal_gpio_write(spi->sck, false);
+  hal_gpio_write(spi->cs, true);
+  // Pull-down: without a device, read zeroes
+  hal_gpio_init(spi->miso, HAL_GPIO_MODE_INPUT, HAL_GPIO_OTYPE_PUSH_PULL, HAL_GPIO_SPEED_HIGH,
+                HAL_GPIO_PULL_DOWN, 0);
+}
+
+// Select the device, start of a transaction
+static inline void hal_spi_begin(void *spi) {
+  hal_gpio_write(((struct hal_spi *) spi)->cs, false);
+}
+
+// Deselect the device, end of a transaction
+static inline void hal_spi_end(void *spi) {
+  hal_gpio_write(((struct hal_spi *) spi)->cs, true);
+}
+
+// Write and read len bytes at the same time. write or read can be NULL
+static inline void hal_spi_txn(void *spi, uint8_t *write, uint8_t *read, size_t len) {
+  struct hal_spi *s = (struct hal_spi *) spi;
+  GPIO_TypeDef *sck = hal_gpio_bank(s->sck), *mosi = hal_gpio_bank(s->mosi), *miso = hal_gpio_bank(s->miso);
+  uint32_t sck_bit = BIT(PINNO(s->sck)), mosi_bit = BIT(PINNO(s->mosi)), miso_bit = BIT(PINNO(s->miso));
+  for (size_t i = 0; i < len; i++) {
+    uint32_t out = write == NULL ? 0xff : write[i], in = 0;
+    for (int b = 7; b >= 0; b--) {
+      mosi->BSRR = mosi_bit << ((out >> b) & 1 ? 0 : 16);
+      sck->BSRR = sck_bit;  // Rising edge: the device samples MOSI
+      in = (in << 1) | ((miso->IDR & miso_bit) ? 1 : 0);
+      sck->BSRR = sck_bit << 16;  // Falling edge: the device shifts out
+    }
+    if (read != NULL) read[i] = (uint8_t) in;
+  }
+}
+
 // RNG clock (rng_clk) defaults to HSI48 and is characterized at this frequency.
 // Enable at SystemInit. (STM32CubeMX) It won't work with a 275MHz (AHB)
 static inline void hal_rng_init(void) {
@@ -218,6 +267,30 @@ static inline void hal_ethernet_init(void) {
   RCC->AHB2ENR |= BIT(29) | BIT(30);            // Enable SRAM1, SRAM2: .eth_ram
 }
 #endif
+
+// USB device at full speed, on the pins of the built-in PHY. H74x and H75x have
+// two USB controllers, these pins are of the second one. The clock is HSI48,
+// hal_clock_init() turns it on. The rest is done by the USB driver
+static inline void hal_usb_init(void) {
+  uint16_t pins[] = {PIN('A', 11), PIN('A', 12)};  // DM, DP
+  for (size_t i = 0; i < sizeof(pins) / sizeof(pins[0]); i++) {
+    hal_gpio_init(pins[i], HAL_GPIO_MODE_AF, HAL_GPIO_OTYPE_PUSH_PULL, HAL_GPIO_SPEED_INSANE,
+        HAL_GPIO_PULL_NONE, 10);  // 10 is the USB function
+  }
+  PWR->CR3 |= PWR_CR3_USB33DEN;              // Turn on the USB supply detector
+  RCC->D2CCIP2R |= RCC_D2CCIP2R_USBSEL;      // Set clock source to HSI48
+  RCC->APB1HENR |= RCC_APB1HENR_CRSEN;       // Enable clock recovery system, CRS
+  (void) RCC->APB1HENR;  // Delay after an RCC peripheral clock enabling
+#ifdef RCC_AHB1ENR_USB2OTGFSEN
+  RCC->AHB1ENR |= RCC_AHB1ENR_USB2OTGFSEN;   // Enable USB2 clock
+  CLRSET(CRS->CFGR, CRS_CFGR_SYNCSRC, CRS_CFGR_SYNCSRC_1 | CRS_CFGR_SYNCSRC_0);  // Sync to USB2
+#else
+  RCC->AHB1ENR |= RCC_AHB1ENR_USB1OTGHSEN;   // Enable USB1 clock
+  CLRSET(CRS->CFGR, CRS_CFGR_SYNCSRC, CRS_CFGR_SYNCSRC_1);  // Sync to USB1
+#endif
+  // HSI48 is not precise enough for USB. Adjust it by the packets from the computer
+  CRS->CR |= CRS_CR_AUTOTRIMEN | CRS_CR_CEN;
+}
 
 static inline unsigned int hal_div2prescval(unsigned int div) {
   // 0 --> /1; 8 --> /2 ... 11 --> /16;  12 --> /64 ... 15 --> /512

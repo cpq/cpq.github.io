@@ -57,22 +57,42 @@ export function AddField({ classes, placeholder, label, onadd }) {
   <//>`;
 }
 
-// Deletes an item of a list, which must have the "group" class. When the mouse is not over the item,
-// the button is hidden, or dimmed if isAlwaysShown is set
-export const DeleteButton = ({ label, onclick, isAlwaysShown }) => html`<button
-  type="button"
-  class="flex-none ${isAlwaysShown
-    ? "text-faint group-hover:text-ink"
-    : "text-muted hover:text-ink opacity-0 group-hover:opacity-100 focus:opacity-100"}"
-  title="Delete"
-  aria-label=${label}
-  onclick=${(ev) => {
-    ev.stopPropagation(); // It is not a click on the item
-    onclick();
-  }}
->
-  <${Icon} name="trash" css="width:0.8rem; height:0.8rem" />
-<//>`;
+const TOOLTIP = `z-20 px-2.5 py-1 rounded-md bg-neutral-300 shadow-lg shadow-black/40
+  text-xs font-medium text-neutral-800 whitespace-nowrap pointer-events-none`;
+
+// A button for an item of a list, which must have the "group" class. When the mouse is not over the
+// item, the button is hidden, or dimmed if isAlwaysShown is set. title: text of the tooltip. It has a
+// fixed position, because a list that scrolls would cut it off. The item can have its own title, the
+// empty one here hides it
+export function ItemButton({ icon, title, label, onclick, isAlwaysShown }) {
+  const sigPlace = useSignal(null); // Position of the tooltip, null if it is hidden
+  const onmouseenter = ({ currentTarget }) => {
+    const { top, right } = currentTarget.getBoundingClientRect();
+    sigPlace.value = `bottom:${window.innerHeight - top + 8}px; right:${window.innerWidth - right - 8}px`;
+  };
+  return html`<button
+    type="button"
+    class="flex-none ${isAlwaysShown
+      ? "text-faint group-hover:text-ink"
+      : "text-muted hover:text-ink opacity-0 group-hover:opacity-100 focus:opacity-100"}"
+    title=""
+    aria-label=${label}
+    onmouseenter=${onmouseenter}
+    onmouseleave=${() => (sigPlace.value = null)}
+    onclick=${(ev) => {
+      ev.stopPropagation(); // It is not a click on the item
+      onclick();
+    }}
+  >
+    <${Icon} name=${icon} css="width:0.8rem; height:0.8rem" />
+    ${sigPlace.value && html`<span role="tooltip" class=${TOOLTIP} style="position:fixed; ${sigPlace.value}">
+      <span class="absolute h-2 w-2 rotate-45 bg-neutral-300" style="bottom:-4px; right:10px" />
+      ${title}
+    <//>`}
+  <//>`;
+}
+
+export const DeleteButton = (props) => html`<${ItemButton} icon="trash" title="Delete" ...${props} />`;
 
 // Select arrow. The browser's own arrow sticks to the right edge and can't be moved
 const ARROW = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23cccccc' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E")`;
@@ -80,22 +100,15 @@ const ARROW = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'
 // An option with an empty value is a placeholder, shown in gray
 const optionColor = (value) => (value ? "text-ink" : "text-muted");
 
-// isSmall: for rows of a list, lower and with less space around the text and the arrow
+// options: texts, or [value, text, is it disabled]. isSmall: for rows of a list, lower and with less space around the text and the arrow
 export const Select = ({ classes, isSmall, options, value, ...rest }) => html`<select ...${rest}
 class="select appearance-none bg-field ring-1 ring-inset ring-edge outline outline-transparent ${optionColor(value)}
   ${isSmall ? "h-5 pl-1.5 pr-4" : "h-6 pl-2 pr-7"} rounded disabled:text-muted ${classes}"
 style=${`background-image:${ARROW}; background-repeat:no-repeat;
   background-position:right ${isSmall ? 3 : 8}px center; background-size:12px`}>
-  ${options.map(x => Array.isArray(x) ? h('option', { value: x[0], selected: x[0] == value, class: optionColor(x[0]) }, x[1]) : x)}
-<//>`;
-
-// A line with a name at the left, and a switch at the right. note: text next to the switch
-export const Toggle = ({ name, note, disabled, ...rest }) => html`<label
-  class="flex items-center gap-2 ${disabled ? "text-muted" : "cursor-pointer"}"
->
-  <span class="flex-1 min-w-0 truncate">${name}<//>
-  ${note && html`<span class="text-faint">${note}<//>`}
-  <input type="checkbox" class="toggle" disabled=${disabled} ...${rest} />
+  ${options.map(x => Array.isArray(x) ? h('option', {
+    value: x[0], selected: x[0] == value, disabled: !!x[2], class: optionColor(!x[2] && x[0]),
+  }, x[1]) : x)}
 <//>`;
 
 // Positions of the tooltip and its arrow. The arrow points to the middle of an icon button
@@ -112,9 +125,7 @@ export const Tooltip = ({ text, align = "center", children }) => html`<span clas
   ${children}
   <span
     role="tooltip"
-    class="absolute z-20 top-full mt-2 px-2.5 py-1 ${TOOLTIP_ALIGN[align][0]}
-      rounded-md bg-neutral-300 shadow-lg shadow-black/40
-      text-xs font-medium text-neutral-800 whitespace-nowrap pointer-events-none
+    class="absolute top-full mt-2 ${TOOLTIP_ALIGN[align][0]} ${TOOLTIP}
       invisible opacity-0 group-hover:visible group-hover:opacity-100
       group-hover:transition-opacity group-hover:duration-150"
   >

@@ -9,9 +9,8 @@ import { html, signal, useEffect, useMemo } from "./bundle.js";
 import { showError } from "./build.js";
 import { Input, Select } from "./controls.js";
 import { sigDebug } from "./debug.js";
-import { shiftLines } from "./lines.js";
 import { getMicro, makePin, makePinCall } from "./micro.js";
-import { hasMongoose } from "./mongoose.js";
+import { insertLines, replaceRange } from "./patch.js";
 import { setText, update } from "./util.js";
 
 const FILE = "main.c"; // New calls and names go there
@@ -79,8 +78,8 @@ const listEthernetPins = (text) => Array.from(
   text.matchAll(/^#define[ \t]+HAL_ETH_PINS\b(?:.*\\\n)*.*/gm),
   ([code]) => Array.from(code.matchAll(/PIN\('([A-Z])', *(\d+)\)/g), (m) => m[1] + m[2]));
 
-// Files that have code of the user. The Mongoose library and CMSIS do not set up pins
-const isSource = (path) => /\.[ch]$/.test(path) && !/(^|\/)(mongoose\.[ch]$|cmsis[^/]*\/)/i.test(path);
+// Files that have code of the user. Libraries and CMSIS do not set up pins
+const isSource = (path) => /\.[ch]$/.test(path) && !/(^|\/)(mongoose\.[ch]$|littlefs\/|cmsis[^/]*\/)/i.test(path);
 
 const scanned = new Map(); // Results of scanFile(), by path. Only one file changes at a time
 
@@ -109,7 +108,7 @@ function scanFile(path, text) {
 function scanProject(files, micro) {
   const sources = Object.keys(files)
     .filter((path) => isSource(path) && typeof files[path] === "string")
-    .filter((path) => path !== "mongoose/net.c" || hasMongoose(files)) // Not built without Mongoose
+    .filter((path) => !/^mongoose(_app|\/.*)\.c$/.test(path) || files.Makefile?.includes(path)) // Can be left unused
     .sort((a, b) => (a === FILE) - (b === FILE))
     .map((path) => scanFile(path, files[path]));
   const shared = Object.assign({}, ...sources.map((x) => x.macros));
@@ -143,21 +142,6 @@ function findPlace(text = "") {
   return start + (last ? last.index + last[0].length : 0);
 }
 
-// Replace whole lines of a file between the offsets. project: { files, breakpoints }, return a new one
-function replaceLines({ files, breakpoints }, path, start, end, added) {
-  const text = files[path];
-  const count = (s) => s.split("\n").length - 1;
-  const at = (row) => ({ row, column: 0 });
-  const row = count(text.slice(0, start));
-  let lines = breakpoints[path] ?? [];
-  lines = shiftLines(lines, { action: "remove", start: at(row), end: at(count(text.slice(0, end))) });
-  lines = shiftLines(lines, { action: "insert", start: at(row), end: at(row + count(added)) });
-  return {
-    files: { ...files, [path]: text.slice(0, start) + added + text.slice(end) },
-    breakpoints: { ...breakpoints, [path]: lines },
-  };
-}
-
 // Set a function of the pin, "" for none. project: { files, breakpoints }. Return a new one, with
 // the place of the change: { files, breakpoints, path, offset }
 function setPin(project, micro, pin, func) {
@@ -169,7 +153,7 @@ function setPin(project, micro, pin, func) {
   const isVisible = name && (name.path === FILE || name.path.endsWith(".h")); // In main.c
   const added = (func && makePinCall(micro, call?.code ?? (isVisible ? name.name : pin), func)) +
     (call?.other ? `  ${call.other}\n` : "");
-  return { ...replaceLines(project, path, start, call?.end ?? start, added), path, offset: start };
+  return { ...replaceRange(project, path, start, call?.end ?? start, added), path, offset: start };
 }
 
 // Set a name of the pin, "" for none, and use it instead of PIN('B', 0). project and the returned
@@ -185,7 +169,7 @@ function setName(project, micro, pin, name) {
     const text = project.files[path];
     const [line] = text.match(new RegExp(`^#define[ \\t]+${old.name}[ \\t].*\\n?`, "m"));
     const start = text.indexOf(line);
-    const { files, breakpoints } = name ? project : replaceLines(project, path, start, start + line.length, "");
+    const { files, breakpoints } = name ? project : replaceRange(project, path, start, start + line.length, "");
     const changed = { ...files };
     const condition = new RegExp(`^[ \\t]*#[ \\t]*(\\w*if\\w*\\b.*|undef[ \\t]+|define[ \\t]+)\\b${old.name}\\b`, "m");
     // Other files can use a name from a header
@@ -206,7 +190,7 @@ function setName(project, micro, pin, name) {
   const uses = new RegExp(`\\bPIN\\('${pin[0]}', *${pin.slice(1)}\\)`, "g");
   const files = { ...project.files, [path]: text.slice(0, start) + text.slice(start).replace(uses, name) };
   const added = `#define ${name} ${makePin(pin)}\n`;
-  return { ...replaceLines({ ...project, files }, path, start, start, added), path, offset: start };
+  return { ...insertLines({ ...project, files }, path, start, added), path, offset: start };
 }
 
 // Change the project as the user asks. change: function that calls setPin() or setName() with the

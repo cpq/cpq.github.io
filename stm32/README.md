@@ -27,6 +27,9 @@ You need Chrome, Edge or Opera on a computer, and a board with an ST-LINK or J-L
 - CMSIS headers and startup files are the original ARM and ST packages, stored in [cmsis/](cmsis/)
 - The pin table shows the pins that the code sets up, and edits that code. There are no other
   settings behind it. See [pins.js](js/pins.js)
+- Libraries work the same way: a switch adds the files of a library and a few lines of code to the
+  project, and removes them again. LittleFS works through Mongoose, on MCUs with small flash sectors:
+  H5, C5, L4 and G4. See [mongoose.js](js/mongoose.js) and [littlefs.js](js/littlefs.js)
 - CPU speed works the same way: the IDE calculates PLL dividers and changes them in `hal.h`. See
   [clocks.js](js/clocks.js)
 
@@ -41,8 +44,8 @@ You need Chrome, Edge or Opera on a computer, and a board with an ST-LINK or J-L
   It stops with an error at anything it does not know. See [make.js](js/make.js)
 - Clang can't start other programs in a browser, so the worker compiles the sources one by one, then
   calls the linker
-- The C library is picolibc. A bit of glue code connects it to `_write()` and `_sbrk()` in the
-  project, that is how `printf()` gets to the UART
+- The C library is picolibc. A bit of glue code connects it to `_write()`, `_sbrk()` and
+  others in the project, that is how `printf()` gets to the UART
 - `firmware.bin` is made from `firmware.elf` by a few lines of JavaScript instead of `objcopy`
 - Three seconds after you stop typing, clang checks the open file with `-fsyntax-only`, and the editor
   shows errors and warnings
@@ -99,6 +102,7 @@ You need Chrome, Edge or Opera on a computer, and a board with an ST-LINK or J-L
 | [CMSIS_5](https://github.com/ARM-software/CMSIS_5) | Apache-2.0 | ARM core headers |
 | [ST device packages](https://github.com/STMicroelectronics) | Apache-2.0, C5 is BSD-3-Clause | Device headers and startup files |
 | [mongoose](https://github.com/cesanta/mongoose) | GPL-2.0 or commercial | Networking, optional |
+| [littlefs](https://github.com/littlefs-project/littlefs) | BSD-3-Clause | Filesystem, optional |
 | [preact](https://github.com/preactjs/preact) | MIT | UI |
 | [ace](https://github.com/ajaxorg/ace) | BSD-3-Clause | Editor |
 | [jszip](https://github.com/Stuk/jszip) | MIT or GPL-3.0 | Zip files |

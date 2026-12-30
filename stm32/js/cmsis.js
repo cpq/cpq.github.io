@@ -41,6 +41,17 @@ function loadRepo(repo) {
 export const CMSIS_DIRS = ["cmsis_arm", "cmsis_stm32"]; // Made by mountCmsis()
 export const sigLoading = signal(0); // Number of mountCmsis() calls in progress
 
+// Return versions of the CMSIS folders, and links to their sources: { dir: { version, url } }
+export function getCmsisVersions(micro) {
+  const m = getMicro(micro ?? "");
+  if (!m) return {};
+  const make = (repo, version) => ({ version, url: `https://github.com/${repo}/tree/${version}` });
+  return {
+    [CMSIS_DIRS[0]]: make("ARM-software/CMSIS_5", CORE_VERSION),
+    [CMSIS_DIRS[1]]: make(`STMicroelectronics/${m.cmsis_repo}`, m.cmsis_repo_version),
+  };
+}
+
 // Return CMSIS files for the given MCU: { path: text }
 export async function mountCmsis(micro) {
   const m = getMicro(micro);

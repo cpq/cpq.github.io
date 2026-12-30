@@ -438,6 +438,7 @@ export function getMicro(name, board) {
   return {
     name, series, family, model,
     device: c.device?.replace("?", model[0]) ?? `stm32${series}${family}xx`,
+    cmsis_repo: series === "c5" ? "stm32c5xx-dfp" : `cmsis-device-${series}`,
     cmsis_repo_version: s.cmsis_repo_version,
     cpu_flags: s.cpu_flags,
     ram: getRegions(c.ram, "ram", 0x20000000),
@@ -470,7 +471,7 @@ function expandSubstitutions(text, m) {
     MCU_RAM_SECTIONS: m.ram.slice(1).map((r) => "\n" + makeSection(r)).join(""),
     MCU_STARTUP_TABLES: isC5 ? C5_STARTUP_TABLES : "",
     MCU_STARTUP: isC5 ? `Source/startup_${m.device}.c` : `Source/Templates/gcc/startup_${m.device}.s`,
-    MCU_CMSIS_REPO: isC5 ? "stm32c5xx-dfp" : `cmsis-device-${m.series}`,
+    MCU_CMSIS_REPO: m.cmsis_repo,
     MCU_CMSIS_REPO_VERSION: m.cmsis_repo_version,
     MCU_MAIN_DEFINES: makeDefinitions(m),
     MCU_FLASH_COMMANDS: m.series === "n6" ? N6_FLASH_COMMANDS : FLASH_COMMANDS,

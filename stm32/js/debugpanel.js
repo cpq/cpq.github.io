@@ -4,13 +4,13 @@
 import { AgentPanel, AgentTitle } from "./agentpanel.js";
 import { html } from "./bundle.js";
 import { Clocks } from "./clocks.js";
-import { AddField, Caret, DeleteButton, Indent, Select, Toggle } from "./controls.js";
+import { AddField, Caret, DeleteButton, Indent, Select } from "./controls.js";
 import {
   addVariable, deleteLocal, listBreakpoints, listLocals, removeVariable, selectFrame, setFormat, sigDebug,
   togglePeripheral, toggleVariable,
 } from "./debug.js";
 import { HistoryPanel, HistoryTitle } from "./history.js";
-import { MongooseToggle } from "./mongoose.js";
+import { Libraries } from "./libpanel.js";
 import { Panels } from "./panel.js";
 import { formatBits, formatField, getPeripherals } from "./periph.js";
 import { Pins, PinsTitle } from "./pins.js";
@@ -174,15 +174,13 @@ function Peripherals({ sigState }) {
   <//>`;
 }
 
-// HAL and libraries. For now, there is only one HAL, and no FreeRTOS
+// HAL and libraries. For now, there is only one HAL
 function ProjectSettings({ sigState }) {
   return html`<div class="flex-grow min-h-0 overflow-auto flex flex-col gap-2 px-3 pt-2 pb-2 text-xs">
     <label class="flex items-center gap-2">
       HAL: <${Select} classes="ml-auto w-30" isSmall options=${[["cmsis", "CMSIS minimal"]]} value="cmsis" />
     <//>
-    <div class="text-[11px] font-bold uppercase">Libraries:<//>
-    <${Toggle} name="FreeRTOS RTOS" disabled />
-    <${MongooseToggle} sigState=${sigState} />
+    <${Libraries} sigState=${sigState} />
   <//>`;
 }
 

@@ -252,7 +252,6 @@ img { max-width: 100%; height: auto; }
 .pr-4 { padding-right: 1rem; }
 .pr-7 { padding-right: 1.75rem; }
 .pt-1 { padding-top: 0.25rem; }
-.pt-10 { padding-top: 2.5rem; }
 .pt-2 { padding-top: 0.5rem; }
 
 /* Text */
@@ -358,7 +357,7 @@ img { max-width: 100%; height: auto; }
 /* Switch, made of a checkbox */
 .toggle {
   -webkit-appearance: none; appearance: none; flex: none; width: 28px; height: 16px; padding: 2px;
-  border-radius: 9999px; background: var(--edge); cursor: inherit; transition: background-color var(--ease);
+  border-radius: 9999px; background: var(--edge); cursor: pointer; transition: background-color var(--ease);
 }
 .toggle::before {
   content: ""; display: block; width: 12px; height: 12px;
@@ -366,7 +365,7 @@ img { max-width: 100%; height: auto; }
 }
 .toggle:checked { background: var(--accent); }
 .toggle:checked::before { transform: translateX(12px); }
-.toggle:disabled { opacity: 0.5; }
+.toggle:disabled { opacity: 0.5; cursor: default; }
 
 /* Changes since a snapshot, see js/diff.js. Sizes and colors are from the dark theme of GitHub */
 .diff { background: #0d1117; color: #f0f6fc; font: 12px/20px var(--mono); }

@@ -45,7 +45,7 @@ export async function getChanges(state) {
 
 // Opposite of getChanges(): return the project, see packProject(), with breakpoints. Old links do
 // not have them
-export async function applyChanges({ board, micro, files, removed, hasMongoose, breakpoints = {} }) {
+export async function applyChanges({ board, micro, files, removed, hasMongoose, hasLittlefs, breakpoints = {} }) {
   if (!getMicro(micro, board)) throw new Error("unknown MCU");
   const isGood = ([path, text]) => isGoodPath(path) && !isReadonly(path) && typeof text === "string";
   if (!Object.entries(files).every(isGood)) throw new Error("bad project files");
@@ -54,7 +54,7 @@ export async function applyChanges({ board, micro, files, removed, hasMongoose, 
   if (!Object.values(breakpoints).every(areLines)) throw new Error("bad breakpoints");
   const all = { ...await generateProjectFiles(micro, board), ...files };
   for (const path of removed) delete all[path];
-  return { board, micro, files: all, hasMongoose, breakpoints };
+  return { board, micro, files: all, hasMongoose, hasLittlefs, breakpoints };
 }
 
 // Copy the link to the clipboard. Return true if it is copied
@@ -68,7 +68,7 @@ export async function shareProject(sigState) {
     if (link.length > LONG_LINK) appendLog(sigState, "Some chats cut links that long, check that it opens");
     const binary = listBinary(sigState.value.files);
     if (binary.length) appendLog(sigState, `Binary files are not in the link: ${binary.join(", ")}`);
-    if (changes.hasMongoose) appendLog(sigState, "mongoose.c and mongoose.h are not in the link, it uses the ones from this site");
+    if (changes.hasMongoose) appendLog(sigState, "Files of libraries are not in the link, they come from this site");
     return true;
   } catch (err) {
     showError(sigState, `Can't share the project: ${err.message}`);

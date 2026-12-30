@@ -145,6 +145,53 @@ static inline uint8_t hal_uart_read_byte(USART_TypeDef *uart) {
   return (uint8_t) (uart->DR & 255);
 }
 
+// Software SPI bus, mode 0. Any pins will do
+struct hal_spi {
+  uint16_t sck;   // Clock
+  uint16_t miso;  // Data from the device
+  uint16_t mosi;  // Data to the device
+  uint16_t cs;    // Chip select, active low
+};
+
+// Set up the pins. The other functions take the same struct hal_spi *
+static inline void hal_spi_init(struct hal_spi *spi) {
+  hal_gpio_output(spi->sck);
+  hal_gpio_output(spi->mosi);
+  hal_gpio_output(spi->cs);
+  hal_gpio_write(spi->sck, false);
+  hal_gpio_write(spi->cs, true);
+  // Pull-down: without a device, read zeroes
+  hal_gpio_init(spi->miso, HAL_GPIO_MODE_INPUT, HAL_GPIO_OTYPE_PUSH_PULL, HAL_GPIO_SPEED_HIGH,
+                HAL_GPIO_PULL_DOWN, 0);
+}
+
+// Select the device, start of a transaction
+static inline void hal_spi_begin(void *spi) {
+  hal_gpio_write(((struct hal_spi *) spi)->cs, false);
+}
+
+// Deselect the device, end of a transaction
+static inline void hal_spi_end(void *spi) {
+  hal_gpio_write(((struct hal_spi *) spi)->cs, true);
+}
+
+// Write and read len bytes at the same time. write or read can be NULL
+static inline void hal_spi_txn(void *spi, uint8_t *write, uint8_t *read, size_t len) {
+  struct hal_spi *s = (struct hal_spi *) spi;
+  GPIO_TypeDef *sck = hal_gpio_bank(s->sck), *mosi = hal_gpio_bank(s->mosi), *miso = hal_gpio_bank(s->miso);
+  uint32_t sck_bit = BIT(PINNO(s->sck)), mosi_bit = BIT(PINNO(s->mosi)), miso_bit = BIT(PINNO(s->miso));
+  for (size_t i = 0; i < len; i++) {
+    uint32_t out = write == NULL ? 0xff : write[i], in = 0;
+    for (int b = 7; b >= 0; b--) {
+      mosi->BSRR = mosi_bit << ((out >> b) & 1 ? 0 : 16);
+      sck->BSRR = sck_bit;  // Rising edge: the device samples MOSI
+      in = (in << 1) | ((miso->IDR & miso_bit) ? 1 : 0);
+      sck->BSRR = sck_bit << 16;  // Falling edge: the device shifts out
+    }
+    if (read != NULL) read[i] = (uint8_t) in;
+  }
+}
+
 #ifdef RNG
 static inline void hal_rng_init(void) {
 #ifdef RCC_AHB2ENR_RNGEN
